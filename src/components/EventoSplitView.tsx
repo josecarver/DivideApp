@@ -432,9 +432,17 @@ export function EventoSplitView({
                 ¿Quiénes participan?
               </h2>
             </div>
-            <span className="section-meta tabular">
-              {people.length} {people.length === 1 ? 'persona' : 'personas'}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {!hasYo && (
+                <button type="button" className="quick-pill" onClick={() => addPerson('Yo')}>
+                  <Plus size={12} />
+                  Agregarme (“Yo”)
+                </button>
+              )}
+              {people.length > 0 && (
+                <span className="section-meta tabular">{people.length} pers.</span>
+              )}
+            </div>
           </div>
 
           <form
@@ -461,18 +469,9 @@ export function EventoSplitView({
               aria-label="Agregar participante"
               disabled={!personInput.trim()}
             >
-              <Plus size={20} />
+              <Plus size={18} />
             </button>
           </form>
-
-          {!hasYo && (
-            <div className="quick-add-row">
-              <button type="button" className="quick-pill" onClick={() => addPerson('Yo')}>
-                <Plus size={13} />
-                Agregarme (“Yo”)
-              </button>
-            </div>
-          )}
 
           {people.length > 0 && (
             <div className="chips-wrap" role="list" aria-label="Participantes del evento">

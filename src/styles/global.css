@@ -196,10 +196,10 @@ button:disabled {
 /* Main Scrollable Content */
 .app-main {
   flex: 1;
-  padding: 18px 16px calc(var(--tabbar-height) + var(--safe-bottom) + 28px);
+  padding: 12px 14px calc(var(--tabbar-height) + var(--safe-bottom) + 22px);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
 }
 
 /* Bottom Tab Bar (iOS style) */
@@ -291,7 +291,7 @@ button:disabled {
 
 .page-title {
   font-family: var(--font-display);
-  font-size: 1.45rem;
+  font-size: 1.32rem;
   font-weight: 800;
   letter-spacing: -0.03em;
   margin: 0;
@@ -299,9 +299,9 @@ button:disabled {
 }
 
 .page-subtitle {
-  font-size: 0.85rem;
+  font-size: 0.82rem;
   color: var(--ink-secondary);
-  margin: 3px 0 0;
+  margin: 2px 0 0;
 }
 
 /* Boleta / Evento segmented switcher */
@@ -309,7 +309,7 @@ button:disabled {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 4px;
-  padding: 4px;
+  padding: 3px;
   border-radius: var(--radius-md);
   background: var(--bg-surface-subtle);
   border: 1px solid var(--border-subtle);
@@ -320,12 +320,12 @@ button:disabled {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  min-height: 48px;
-  padding: 6px 8px;
+  gap: 1px;
+  min-height: 40px;
+  padding: 4px 8px;
   border-radius: calc(var(--radius-md) - 4px);
   font-family: var(--font-display);
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   font-weight: 700;
   color: var(--ink-secondary);
   transition: background-color 0.18s var(--ease-out), color 0.18s ease, box-shadow 0.18s ease,
@@ -335,12 +335,12 @@ button:disabled {
 .kind-tab-top {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .kind-tab-sub {
   font-family: var(--font-sans);
-  font-size: 0.7rem;
+  font-size: 0.68rem;
   font-weight: 500;
   color: var(--ink-tertiary);
 }
@@ -364,9 +364,9 @@ button:disabled {
 }
 
 .kind-hint {
-  margin: -6px 4px 0;
-  font-size: 0.79rem;
-  line-height: 1.4;
+  margin: -4px 4px 0;
+  font-size: 0.74rem;
+  line-height: 1.32;
   color: var(--ink-secondary);
 }
 
@@ -374,11 +374,11 @@ button:disabled {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-lg);
-  padding: 16px;
+  padding: 12px 13px;
   box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   animation: fadeUp 0.26s var(--ease-out) both;
 }
 
@@ -403,16 +403,16 @@ button:disabled {
 .section-step {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .step-dot {
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: var(--accent-soft);
   color: var(--accent-ink);
-  font-size: 0.74rem;
+  font-size: 0.7rem;
   font-weight: 700;
   display: inline-flex;
   align-items: center;
@@ -422,7 +422,7 @@ button:disabled {
 
 .section-title {
   font-family: var(--font-display);
-  font-size: 0.94rem;
+  font-size: 0.9rem;
   font-weight: 700;
   letter-spacing: -0.015em;
   margin: 0;
@@ -430,7 +430,7 @@ button:disabled {
 }
 
 .section-meta {
-  font-size: 0.76rem;
+  font-size: 0.74rem;
   font-weight: 600;
   color: var(--ink-tertiary);
 }
@@ -438,13 +438,13 @@ button:disabled {
 /* Form Controls */
 .field-input {
   width: 100%;
-  height: 46px;
-  padding: 0 14px;
+  height: 40px;
+  padding: 0 12px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   background: var(--bg-surface-subtle);
   color: var(--ink-primary);
-  font-size: 0.96rem;
+  font-size: 0.92rem;
   font-weight: 500;
   outline: none;
   transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
@@ -477,11 +477,11 @@ button:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 48px;
-  padding: 0 18px;
+  gap: 7px;
+  min-height: 44px;
+  padding: 0 16px;
   border-radius: var(--radius-md);
-  font-size: 0.94rem;
+  font-size: 0.92rem;
   font-weight: 650;
   letter-spacing: -0.01em;
   transition: transform 0.14s var(--ease-out), background-color 0.18s ease, border-color 0.18s ease,
@@ -525,9 +525,9 @@ button:disabled {
 .btn-ghost {
   background: transparent;
   color: var(--ink-secondary);
-  min-height: 36px;
-  padding: 0 10px;
-  font-size: 0.84rem;
+  min-height: 32px;
+  padding: 0 9px;
+  font-size: 0.8rem;
 }
 
 .btn-ghost:hover:not(:disabled) {
@@ -536,16 +536,17 @@ button:disabled {
 }
 
 .btn-icon {
-  width: 46px;
-  height: 46px;
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
   padding: 0;
   flex-shrink: 0;
 }
 
 .btn-sm {
-  min-height: 36px;
-  padding: 0 12px;
-  font-size: 0.82rem;
+  min-height: 32px;
+  padding: 0 11px;
+  font-size: 0.8rem;
   border-radius: var(--radius-sm);
 }
 
@@ -653,16 +654,17 @@ button:disabled {
 }
 
 .quick-pill {
-  height: 30px;
-  padding: 0 11px;
+  height: 26px;
+  padding: 0 9px;
   border-radius: var(--radius-pill);
   border: 1px dashed var(--border-medium);
-  font-size: 0.78rem;
+  font-size: 0.73rem;
   font-weight: 600;
   color: var(--ink-secondary);
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  white-space: nowrap;
   transition: border-color 0.15s ease, color 0.15s ease, background-color 0.15s ease;
 }
 
@@ -673,20 +675,20 @@ button:disabled {
 }
 
 /* ==========================================================================
-   Receipt Upload & OCR Progress
+   Receipt Upload & OCR Progress (Horizontal Compact Bar)
    ========================================================================== */
 
 .upload-zone {
   position: relative;
   border: 1.5px dashed var(--border-medium);
   border-radius: var(--radius-md);
-  padding: 20px 16px;
+  padding: 10px 12px;
   background: var(--bg-surface-subtle);
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
-  text-align: center;
-  gap: 8px;
+  text-align: left;
+  gap: 11px;
   cursor: pointer;
   transition: border-color 0.18s ease, background-color 0.18s ease, transform 0.15s var(--ease-out);
 }
@@ -701,27 +703,36 @@ button:disabled {
 }
 
 .upload-icon-circle {
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
   background: var(--bg-surface);
   color: var(--accent-ink);
   display: flex;
   align-items: center;
   justify-content: center;
   box-shadow: var(--shadow-xs);
+  flex-shrink: 0;
+}
+
+.upload-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
 }
 
 .upload-title {
   font-weight: 700;
-  font-size: 0.92rem;
+  font-size: 0.87rem;
   color: var(--ink-primary);
+  line-height: 1.2;
 }
 
 .upload-desc {
-  font-size: 0.79rem;
+  font-size: 0.73rem;
   color: var(--ink-secondary);
-  max-width: 280px;
+  line-height: 1.25;
 }
 
 .sr-only-input {

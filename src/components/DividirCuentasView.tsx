@@ -607,13 +607,13 @@ export function DividirCuentasView({
           />
         ) : (
           <>
-            {/* 1. Restaurant / Bar / Purchase */}
+            {/* 1. Name */}
         <section className="card" aria-labelledby="section-event">
           <div className="section-header">
             <div className="section-step">
               <span className="step-dot">1</span>
               <h2 id="section-event" className="section-title">
-                Restaurant, bar o compra
+                Nombre
               </h2>
             </div>
           </div>
@@ -641,9 +641,19 @@ export function DividirCuentasView({
                 ¿Quiénes participan?
               </h2>
             </div>
-            <span className="section-meta tabular">
-              {people.length} {people.length === 1 ? 'persona' : 'personas'}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+              {!hasYo && (
+                <button type="button" className="quick-pill" onClick={() => addPerson('Yo')}>
+                  <Plus size={12} />
+                  Agregarme (“Yo”)
+                </button>
+              )}
+              {people.length > 0 && (
+                <span className="section-meta tabular">
+                  {people.length} {people.length === 1 ? 'pers.' : 'pers.'}
+                </span>
+              )}
+            </div>
           </div>
 
           <form
@@ -670,18 +680,9 @@ export function DividirCuentasView({
               aria-label="Agregar persona"
               disabled={!personInput.trim()}
             >
-              <Plus size={20} />
+              <Plus size={18} />
             </button>
           </form>
-
-          {!hasYo && (
-            <div className="quick-add-row">
-              <button type="button" className="quick-pill" onClick={() => addPerson('Yo')}>
-                <Plus size={13} />
-                Agregarme (“Yo”)
-              </button>
-            </div>
-          )}
 
           {people.length > 0 && (
             <div className="chips-wrap" role="list" aria-label="Personas en la cuenta">
@@ -775,11 +776,11 @@ export function DividirCuentasView({
           ) : (
             <label htmlFor="receipt-file-input" className="upload-zone">
               <span className="upload-icon-circle">
-                <Camera size={22} />
+                <Camera size={18} />
               </span>
-              <span className="upload-title">Subir foto de la boleta</span>
-              <span className="upload-desc">
-                Toma una foto o elige desde tu galería para pasar los productos automáticamente.
+              <span className="upload-text">
+                <span className="upload-title">Subir foto de la boleta</span>
+                <span className="upload-desc">Foto o galería · escaneo automático</span>
               </span>
             </label>
           )}
@@ -835,7 +836,7 @@ export function DividirCuentasView({
               className="btn btn-secondary btn-sm"
               onClick={addEmptyItem}
             >
-              <Plus size={15} />
+              <Plus size={14} />
               Agregar producto
             </button>
 
@@ -846,8 +847,8 @@ export function DividirCuentasView({
                 className="btn btn-ghost btn-sm"
                 onClick={handleLoadSample}
               >
-                <Sparkles size={14} />
-                Probar con boleta de ejemplo
+                <Sparkles size={13} />
+                Boleta de ejemplo
               </button>
             )}
           </div>
