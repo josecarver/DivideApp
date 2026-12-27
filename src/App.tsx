@@ -1,0 +1,173 @@
+import { useEffect, useRef, useState } from 'react'
+import { Moon, ReceiptText, Sun, UserCheck, Wallet } from 'lucide-react'
+import { CowMascot } from './components/CowMascot'
+import { DeudoresView } from './components/DeudoresView'
+import { DividirCuentasView } from './components/DividirCuentasView'
+import { MisDeudasView } from './components/MisDeudasView'
+import { storageService } from './services/storage'
+import type { DebtorEntry, MyDebtEntry, SavedSplit, TabId, ThemeMode } from './types/models'
+
+export function App() {
+  const [activeTab, setActiveTab] = useState<TabId>('split')
+  const [theme, setTheme] = useState<ThemeMode>(() => storageService.getTheme())
+  const [themeExpanded, setThemeExpanded] = useState(true)
+  const [debtors, setDebtors] = useState<DebtorEntry[]>(() => storageService.getDebtors())
+  const [myDebts, setMyDebts] = useState<MyDebtEntry[]>(() => storageService.getMyDebts())
+  const retractTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    retractTimerRef.current = window.setTimeout(() => {
+      setThemeExpanded(false)
+    }, 2600)
+    return () => {
+      if (retractTimerRef.current !== null) {
+        window.clearTimeout(retractTimerRef.current)
+      }
+    }
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', theme)
+    storageService.setTheme(theme)
+
+    const metaTheme = document.getElementById('meta-theme-color')
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#0B0E11' : '#F5F5F2')
+    }
+    const metaApple = document.getElementById('meta-apple-status')
+    if (metaApple) {
+      metaApple.setAttribute('content', theme === 'dark' ? 'black-translucent' : 'default')
+    }
+  }, [theme])
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
+  }, [activeTab])
+
+  function handleToggleTheme() {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
+    setThemeExpanded(true)
+    if (retractTimerRef.current !== null) {
+      window.clearTimeout(retractTimerRef.current)
+    }
+    retractTimerRef.current = window.setTimeout(() => {
+      setThemeExpanded(false)
+    }, 1500)
+  }
+
+  function handleSplitConfirmed(split: SavedSplit) {
+    storageService.saveSplit(split)
+    const updatedDebtors = storageService.addDebtorsFromSplit(split)
+    const updatedMyDebts = storageService.addMyDebtsFromSplit(split)
+    setDebtors(updatedDebtors)
+    setMyDebts(updatedMyDebts)
+  }
+
+  function handleDebtorsChange(next: DebtorEntry[]) {
+    storageService.saveDebtors(next)
+    setDebtors(next)
+  }
+
+  function handleMyDebtsChange(next: MyDebtEntry[]) {
+    storageService.saveMyDebts(next)
+    setMyDebts(next)
+  }
+
+  const pendingDebtorsCount = new Set(
+    debtors.filter((d) => d.status !== 'paid' && d.amount - d.paidAmount > 0).map((d) => d.personKey)
+  ).size
+
+  const pendingMyDebtsCount = new Set(
+    myDebts.filter((d) => d.status !== 'paid' && d.amount - d.paidAmount > 0).map((d) => d.personKey)
+  ).size
+
+  return (
+    <div className="app-viewport">
+      <div className="app-shell">
+        <header className="app-header">
+          <div className="brand-lockup">
+            <CowMascot size={48} />
+            <div className="brand-title-wrap">
+              <span className="brand-name">VaquitaApp</span>
+              <span className="brand-tagline">Cuentas claras conservan la... ¿?</span>
+            </div>
+          </div>
+
+          <button
+            id="theme-toggle-btn"
+            type="button"
+            className={`theme-toggle ${themeExpanded ? '' : 'is-collapsed'}`}
+            onClick={handleToggleTheme}
+            aria-label={theme === 'light' ? 'Cambiar a modo oscuro' : 'Cambiar a modo claro'}
+            title={theme === 'light' ? 'Modo oscuro' : 'Modo claro'}
+          >
+            {theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+            <span className="theme-toggle-label">
+              {theme === 'light' ? 'Oscuro' : 'Claro'}
+            </span>
+          </button>
+        </header>
+
+        <main className="app-main">
+          {activeTab === 'split' && (
+            <DividirCuentasView
+              onSplitConfirmed={handleSplitConfirmed}
+              onGoToDebtors={() => setActiveTab('debtors')}
+              onGoToMyDebts={() => setActiveTab('my-debts')}
+            />
+          )}
+          {activeTab === 'debtors' && (
+            <DeudoresView debtors={debtors} onDebtorsChange={handleDebtorsChange} />
+          )}
+          {activeTab === 'my-debts' && (
+            <MisDeudasView myDebts={myDebts} onMyDebtsChange={handleMyDebtsChange} />
+          )}
+        </main>
+
+        <nav className="app-tabbar" aria-label="Menú principal">
+          <button
+            id="tab-split"
+            type="button"
+            className={`tab-btn ${activeTab === 'split' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('split')}
+            aria-current={activeTab === 'split' ? 'page' : undefined}
+          >
+            <ReceiptText size={21} strokeWidth={activeTab === 'split' ? 2.3 : 1.9} />
+            <span className="tab-label">Dividir cuentas</span>
+          </button>
+
+          <button
+            id="tab-debtors"
+            type="button"
+            className={`tab-btn ${activeTab === 'debtors' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('debtors')}
+            aria-current={activeTab === 'debtors' ? 'page' : undefined}
+          >
+            <UserCheck size={21} strokeWidth={activeTab === 'debtors' ? 2.3 : 1.9} />
+            <span className="tab-label">Deudores</span>
+            {pendingDebtorsCount > 0 && (
+              <span className="tab-badge tabular">{pendingDebtorsCount}</span>
+            )}
+          </button>
+
+          <button
+            id="tab-my-debts"
+            type="button"
+            className={`tab-btn ${activeTab === 'my-debts' ? 'is-active' : ''}`}
+            onClick={() => setActiveTab('my-debts')}
+            aria-current={activeTab === 'my-debts' ? 'page' : undefined}
+          >
+            <Wallet size={21} strokeWidth={activeTab === 'my-debts' ? 2.3 : 1.9} />
+            <span className="tab-label">Mis deudas</span>
+            {pendingMyDebtsCount > 0 && (
+              <span className="tab-badge is-debt tabular">{pendingMyDebtsCount}</span>
+            )}
+          </button>
+        </nav>
+      </div>
+    </div>
+  )
+}
+
+export default App
+
