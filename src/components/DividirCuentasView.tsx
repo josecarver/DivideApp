@@ -310,11 +310,23 @@ export function DividirCuentasView({
         if (parsed.detectedTipPercent !== null) {
           setTipPercent(parsed.detectedTipPercent)
         }
-        setOcrNotice(
-          `Detectamos ${parsed.items.length} ${
-            parsed.items.length === 1 ? 'producto' : 'productos'
-          }. Revisa y corrige cualquier monto o nombre si hace falta.`
-        )
+        const sumItems = parsed.items.reduce((acc, it) => acc + it.amount, 0)
+        const refTotal = parsed.detectedSubtotal ?? parsed.detectedTotal
+        const prodLabel = parsed.items.length === 1 ? 'producto' : 'productos'
+
+        if (refTotal && Math.abs(sumItems - refTotal) <= 100) {
+          setOcrNotice(
+            `¡Calza exacto! Detectamos ${parsed.items.length} ${prodLabel} (${formatCLP(sumItems)}).`
+          )
+        } else if (refTotal) {
+          setOcrNotice(
+            `Detectamos ${parsed.items.length} ${prodLabel} (${formatCLP(sumItems)}), pero la boleta marca ${formatCLP(refTotal)}. Revisa si falta o sobra alguno.`
+          )
+        } else {
+          setOcrNotice(
+            `Detectamos ${parsed.items.length} ${prodLabel}. Revisa y corrige cualquier monto o nombre si hace falta.`
+          )
+        }
       } else {
         setOcrNotice(
           'No logramos leer líneas con precio con claridad en esta foto. Puedes ver la boleta y agregar los productos abajo.'
