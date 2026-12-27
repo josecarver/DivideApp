@@ -2178,6 +2178,41 @@ button:disabled {
   background: var(--warning);
 }
 
+.total-match-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  font-size: 0.74rem;
+  font-weight: 650;
+}
+
+.total-match-row.is-ok {
+  background: var(--success-soft);
+  color: var(--success);
+}
+
+.total-match-row.is-diff {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
+.ocr-raw-box {
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  font-size: 0.7rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  white-space: pre-wrap;
+  max-height: 150px;
+  overflow-y: auto;
+  color: var(--ink-secondary);
+}
+
 /* Cow Mascot Animations */
 .cow-mascot {
   display: inline-block;

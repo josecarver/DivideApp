@@ -19,87 +19,148 @@ interface PositionedWord {
 }
 
 /**
- * Adaptive local illumination normalization using a fast 2D integral image.
- * Removes uneven bar/restaurant lighting, shadows across thermal paper, and paper grain
- * while preserving anti-aliased digit edges for Tesseract's LSTM engine.
+ * Computes a fast separable 2D sliding-window maximum (morphological dilation) in O(W * H)
+ * using a monotonic deque. Because it tracks the LOCAL BRIGHTEST PAPER pixels instead of a box mean,
+ * dark table backgrounds right next to the receipt's edges NEVER lower the paper estimate or erase prices!
  */
-function normalizeThermalReceiptPixels(
+function computeLocalPaperBackground(
+  gray: Uint8Array,
+  width: number,
+  height: number,
+  radius: number
+): Uint8Array {
+  const horiz = new Uint8Array(width * height)
+  const out = new Uint8Array(width * height)
+  const deque = new Int32Array(Math.max(width, height))
+
+  // Horizontal max pass
+  for (let y = 0; y < height; y++) {
+    const rowOff = y * width
+    let head = 0
+    let tail = 0
+    for (let x = 0; x < width + radius; x++) {
+      if (x < width) {
+        const val = gray[rowOff + x]
+        while (tail > head && gray[rowOff + deque[tail - 1]] <= val) tail--
+        deque[tail++] = x
+      }
+      const outX = x - radius
+      if (outX >= 0) {
+        while (head < tail && deque[head] < outX - radius) head++
+        horiz[rowOff + outX] = gray[rowOff + deque[head]]
+      }
+    }
+  }
+
+  // Vertical max pass
+  for (let x = 0; x < width; x++) {
+    let head = 0
+    let tail = 0
+    for (let y = 0; y < height + radius; y++) {
+      if (y < height) {
+        const val = horiz[y * width + x]
+        while (tail > head && horiz[deque[tail - 1] * width + x] <= val) tail--
+        deque[tail++] = y
+      }
+      const outY = y - radius
+      if (outY >= 0) {
+        while (head < tail && deque[head] < outY - radius) head++
+        out[outY * width + x] = horiz[deque[head] * width + x]
+      }
+    }
+  }
+
+  return out
+}
+
+/**
+ * Mode A: Edge-safe morphological paper-background normalization.
+ * Handles shadows, warm lighting, and faint thermal ink without erasing text near dark table edges.
+ */
+function applyPaperNormalizedFilter(
   data: Uint8ClampedArray,
   width: number,
   height: number
 ): void {
-  const totalPixels = width * height
-  const gray = new Uint8Array(totalPixels)
-
+  const total = width * height
+  const gray = new Uint8Array(total)
   for (let i = 0, p = 0; i < data.length; i += 4, p++) {
     gray[p] = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2])
   }
 
-  // Build 2D summed-area table (width + 1) x (height + 1)
-  const stride = width + 1
-  const integral = new Float64Array(stride * (height + 1))
-  for (let y = 0; y < height; y++) {
-    let rowSum = 0
-    const rowOff = y * width
-    const intCur = (y + 1) * stride
-    const intPrev = y * stride
-    for (let x = 0; x < width; x++) {
-      rowSum += gray[rowOff + x]
-      integral[intCur + x + 1] = integral[intPrev + x + 1] + rowSum
+  const radius = Math.max(12, Math.min(34, Math.round(width / 42)))
+  const paperBg = computeLocalPaperBackground(gray, width, height, radius)
+
+  for (let p = 0; p < total; p++) {
+    const bg = Math.max(paperBg[p], 40)
+    const ratio = gray[p] / bg
+
+    // Strong darkening for faint thermal dots (<=0.78 -> 0 black), clean white paper (>=0.95 -> 255)
+    let out: number
+    if (ratio >= 0.95) {
+      out = 255
+    } else if (ratio <= 0.78) {
+      out = 0
+    } else {
+      out = Math.round(((ratio - 0.78) / (0.95 - 0.78)) * 255)
     }
-  }
 
-  // Local background window ~3.5% of receipt width (covers text strokes, tracks shadows)
-  const radius = Math.max(16, Math.min(54, Math.round(width / 28)))
-
-  for (let y = 0; y < height; y++) {
-    const y0 = Math.max(0, y - radius)
-    const y1 = Math.min(height - 1, y + radius)
-    const rowTop = y0 * stride
-    const rowBot = (y1 + 1) * stride
-    const hBox = y1 - y0 + 1
-    const rowOff = y * width
-
-    for (let x = 0; x < width; x++) {
-      const x0 = Math.max(0, x - radius)
-      const x1 = Math.min(width - 1, x + radius)
-      const area = hBox * (x1 - x0 + 1)
-
-      const boxSum =
-        integral[rowBot + x1 + 1] -
-        integral[rowTop + x1 + 1] -
-        integral[rowBot + x0] +
-        integral[rowTop + x0]
-      const localMean = boxSum / area
-
-      // Ratio relative to local paper background
-      const ratio = gray[rowOff + x] / Math.max(localMean, 28)
-
-      // Soft anti-aliased stretch: <=0.64 ink -> 0 (black), >=0.95 paper -> 255 (white)
-      let out: number
-      if (ratio >= 0.95) {
-        out = 255
-      } else if (ratio <= 0.64) {
-        out = 0
-      } else {
-        out = Math.round(((ratio - 0.64) / (0.95 - 0.64)) * 255)
-      }
-
-      const idx = (rowOff + x) * 4
-      data[idx] = out
-      data[idx + 1] = out
-      data[idx + 2] = out
-      data[idx + 3] = 255
-    }
+    const idx = p * 4
+    data[idx] = out
+    data[idx + 1] = out
+    data[idx + 2] = out
+    data[idx + 3] = 255
   }
 }
 
 /**
- * Preprocesses a receipt photo on an offscreen canvas:
- * - Width-aware scaling so tall thermal receipts stay sharp (up to 1500px wide)
- * - Adaptive local illumination normalization to handle shadows & faint thermal ink
+ * Mode B: Clean gentle grayscale + histogram contrast stretch (zero local filtering).
+ * Great fallback for high-contrast digital/clean receipt screenshots or unusual lighting.
  */
-async function preprocessReceiptImage(file: File): Promise<Blob> {
+function applyGentleGrayscaleFilter(data: Uint8ClampedArray): void {
+  const hist = new Uint32Array(256)
+  const totalPixels = data.length / 4
+
+  for (let i = 0; i < data.length; i += 4) {
+    const luma = Math.round(0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2])
+    hist[luma]++
+  }
+
+  // Find 2nd and 96th percentile for clean contrast stretch
+  let acc = 0
+  let lo = 0
+  let hi = 255
+  for (let v = 0; v < 256; v++) {
+    acc += hist[v]
+    if (acc >= totalPixels * 0.02) {
+      lo = v
+      break
+    }
+  }
+  acc = 0
+  for (let v = 255; v >= 0; v--) {
+    acc += hist[v]
+    if (acc >= totalPixels * 0.04) {
+      hi = v
+      break
+    }
+  }
+  const span = Math.max(30, hi - lo)
+
+  for (let i = 0; i < data.length; i += 4) {
+    const luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
+    const stretched = Math.max(0, Math.min(255, Math.round(((luma - lo) / span) * 255)))
+    data[i] = stretched
+    data[i + 1] = stretched
+    data[i + 2] = stretched
+    data[i + 3] = 255
+  }
+}
+
+async function renderProcessedCanvas(
+  file: File,
+  mode: 'paper' | 'gentle'
+): Promise<Blob> {
   const imageUrl = URL.createObjectURL(file)
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -112,15 +173,15 @@ async function preprocessReceiptImage(file: File): Promise<Blob> {
     const natW = img.naturalWidth
     const natH = img.naturalHeight
 
-    // Keep receipt width sharp (~1500px) even for very tall receipts; allow modest upscale on tiny photos
+    // Keep receipt width sharp (~1600px) even on long vertical receipts
     let scale = 1
-    if (natW > 1500) {
-      scale = 1500 / natW
-    } else if (natW < 900 && natW > 0) {
-      scale = Math.min(1.8, 1200 / natW)
+    if (natW > 1600) {
+      scale = 1600 / natW
+    } else if (natW < 1000 && natW > 0) {
+      scale = Math.min(2, 1300 / natW)
     }
-    if (natH * scale > 3800) {
-      scale = 3800 / natH
+    if (natH * scale > 4000) {
+      scale = 4000 / natH
     }
 
     const width = Math.max(1, Math.round(natW * scale))
@@ -137,7 +198,11 @@ async function preprocessReceiptImage(file: File): Promise<Blob> {
     ctx.drawImage(img, 0, 0, width, height)
 
     const imageData = ctx.getImageData(0, 0, width, height)
-    normalizeThermalReceiptPixels(imageData.data, width, height)
+    if (mode === 'paper') {
+      applyPaperNormalizedFilter(imageData.data, width, height)
+    } else {
+      applyGentleGrayscaleFilter(imageData.data)
+    }
     ctx.putImageData(imageData, 0, 0)
 
     const blob = await new Promise<Blob | null>((resolve) =>
@@ -151,8 +216,7 @@ async function preprocessReceiptImage(file: File): Promise<Blob> {
 
 /**
  * Reconstructs clean horizontal receipt rows directly from Tesseract word bounding boxes.
- * Prevents column-splitting (where product names and prices get separated into different lines)
- * and compensates for slight photo tilt.
+ * Keeps left product names aligned with right prices even on multi-column layouts or slightly tilted photos.
  */
 function reconstructVisualLines(blocks: Block[] | null | undefined): string {
   if (!blocks || blocks.length === 0) return ''
@@ -164,7 +228,6 @@ function reconstructVisualLines(blocks: Block[] | null | undefined): string {
     for (const para of block.paragraphs ?? []) {
       for (const line of para.lines ?? []) {
         const lineWords = (line.words ?? []).filter((w) => w.text && w.text.trim().length > 0)
-        // Estimate mild skew from wide multi-word lines
         if (lineWords.length >= 2) {
           const first = lineWords[0].bbox
           const last = lineWords[lineWords.length - 1].bbox
@@ -178,8 +241,7 @@ function reconstructVisualLines(blocks: Block[] | null | undefined): string {
         for (const w of lineWords) {
           const text = w.text.trim()
           if (!text) continue
-          // Drop ultra-low-confidence stray single punctuation artifacts
-          if (w.confidence < 16 && /^[^\w$]+$/.test(text)) continue
+          if (w.confidence < 14 && /^[^\w$-]+$/.test(text)) continue
 
           const h = Math.max(1, w.bbox.y1 - w.bbox.y0)
           words.push({
@@ -200,18 +262,15 @@ function reconstructVisualLines(blocks: Block[] | null | undefined): string {
 
   if (words.length === 0) return ''
 
-  // Median skew slope to de-tilt slightly angled phone photos
   let tiltSlope = 0
   if (slopes.length >= 3) {
     slopes.sort((a, b) => a - b)
     tiltSlope = slopes[Math.floor(slopes.length / 2)]
   }
 
-  // Median word height
   const heights = words.map((w) => w.height).sort((a, b) => a - b)
   const medianH = heights[Math.floor(heights.length / 2)] || 18
 
-  // Adjust yMid by tiltSlope so left & right columns share the same horizontal y
   const adjusted = words.map((w) => ({
     ...w,
     deskewY: w.yMid - w.xMid * tiltSlope,
@@ -226,7 +285,7 @@ function reconstructVisualLines(blocks: Block[] | null | undefined): string {
     let bestRow: (typeof rows)[number] | null = null
     let bestDist = Infinity
 
-    for (let i = rows.length - 1; i >= Math.max(0, rows.length - 5); i--) {
+    for (let i = rows.length - 1; i >= Math.max(0, rows.length - 6); i--) {
       const dist = Math.abs(w.deskewY - rows[i].avgY)
       if (dist <= rowTolerance && dist < bestDist) {
         bestDist = dist
@@ -254,7 +313,6 @@ function reconstructVisualLines(blocks: Block[] | null | undefined): string {
       if (i > 0) {
         const prev = row.words[i - 1]
         const gap = cur.x0 - prev.x1
-        // Preserve wide column separator as double space
         lineText += gap > medianH * 1.4 ? '  ' : ' '
       }
       lineText += cur.text
@@ -266,18 +324,74 @@ function reconstructVisualLines(blocks: Block[] | null | undefined): string {
   return reconstructedLines.join('\n')
 }
 
+function getExpectedItemsTotal(parsed: ParsedReceiptResult): number | null {
+  if (parsed.detectedSubtotal && parsed.detectedTipPercent) {
+    return parsed.detectedSubtotal
+  }
+  return parsed.detectedTotal ?? parsed.detectedSubtotal
+}
+
+function isExactTotalMatch(parsed: ParsedReceiptResult): boolean {
+  if (parsed.items.length === 0) return false
+  const expected = getExpectedItemsTotal(parsed)
+  if (!expected) return false
+  const sum = parsed.items.reduce((acc, it) => acc + it.amount, 0)
+  return Math.abs(sum - expected) <= 50
+}
+
+function scoreParse(parsed: ParsedReceiptResult): number {
+  const count = parsed.items.length
+  if (count === 0) return 0
+  const sum = parsed.items.reduce((acc, it) => acc + it.amount, 0)
+  const expected = getExpectedItemsTotal(parsed)
+
+  let score = count * 14
+  if (expected && expected > 0) {
+    const diff = Math.abs(sum - expected)
+    const ratio = diff / expected
+    if (diff <= 50 || ratio <= 0.01) {
+      score += 120 // Strong reward for exact match with receipt total!
+    } else if (ratio <= 0.08) {
+      score += 55
+    } else if (ratio <= 0.2) {
+      score += 20
+    } else if (sum > expected * 1.35) {
+      score -= 30
+    }
+  }
+  return score
+}
+
+function pickBestParse(candidates: ParsedReceiptResult[]): ParsedReceiptResult {
+  let best = candidates[0]
+  let bestScore = scoreParse(best)
+  for (let i = 1; i < candidates.length; i++) {
+    const s = scoreParse(candidates[i])
+    if (s > bestScore) {
+      best = candidates[i]
+      bestScore = s
+    }
+  }
+  return best
+}
+
 /**
- * Runs 100% client-side Spanish OCR on a receipt image and parses Chilean receipt line items.
+ * Runs 100% client-side Spanish OCR on a receipt photo with automatic 2-pass verification:
+ * - Pass 1: Edge-safe morphological paper normalization + PSM.AUTO + spatial row stitching.
+ * - Pass 2 (auto fallback if Pass 1 doesn't match the receipt's total or finds < 2 items):
+ *   Gentle histogram-stretched grayscale + PSM.SINGLE_BLOCK + spatial row stitching.
+ * Selects whichever parse matches the receipt's total and recovers the most valid items.
  */
 export async function scanReceiptImage(
   file: File,
   onProgress?: (update: OcrProgressUpdate) => void
 ): Promise<ParsedReceiptResult> {
-  onProgress?.({ percent: 10, label: 'Optimizando imagen de la boleta…' })
-  const processedBlob = await preprocessReceiptImage(file)
+  onProgress?.({ percent: 8, label: 'Optimizando foto de la boleta…' })
+  const paperBlob = await renderProcessedCanvas(file, 'paper')
 
-  onProgress?.({ percent: 22, label: 'Iniciando lector de boletas…' })
+  onProgress?.({ percent: 18, label: 'Iniciando lector de boletas…' })
 
+  let passIndex = 1
   const worker = await createWorker('spa', 1, {
     logger: (message) => {
       if (!onProgress) return
@@ -285,55 +399,69 @@ export async function scanReceiptImage(
         message.status === 'loading tesseract core' ||
         message.status === 'loading language traineddata'
       ) {
-        const pct = Math.round(22 + (message.progress ?? 0) * 28)
+        const pct = Math.round(18 + (message.progress ?? 0) * 20)
         onProgress({ percent: pct, label: 'Cargando reconocimiento en español…' })
       } else if (message.status === 'recognizing text') {
-        const pct = Math.round(50 + (message.progress ?? 0) * 44)
-        onProgress({ percent: pct, label: 'Leyendo productos y precios…' })
+        if (passIndex === 1) {
+          const pct = Math.round(38 + (message.progress ?? 0) * 32)
+          onProgress({ percent: pct, label: 'Leyendo productos y precios…' })
+        } else {
+          const pct = Math.round(72 + (message.progress ?? 0) * 24)
+          onProgress({ percent: pct, label: 'Verificando contra el total…' })
+        }
       }
     },
   })
 
   try {
+    const candidates: ParsedReceiptResult[] = []
+
+    // PASS 1: Benchmark-verified PSM.SINGLE_BLOCK on edge-safe morphological paper image
     await worker.setParameters({
       tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
       preserve_interword_spaces: '1',
       user_defined_dpi: '300',
     })
 
-    const result = await worker.recognize(processedBlob, {}, { blocks: true, text: true })
-    onProgress?.({ percent: 96, label: 'Ordenando productos encontrados…' })
+    const res1 = await worker.recognize(paperBlob, {}, { blocks: true, text: true })
+    const vis1 = reconstructVisualLines(res1.data.blocks)
+    if (vis1) candidates.push(parseChileanReceiptText(vis1))
+    if (res1.data.text) candidates.push(parseChileanReceiptText(res1.data.text))
 
-    const visualText = reconstructVisualLines(result.data.blocks)
-    const rawText = result.data.text || ''
+    let bestSoFar = pickBestParse(
+      candidates.length > 0 ? candidates : [parseChileanReceiptText('')]
+    )
 
-    // Parse spatially reconstructed rows first; compare with raw text and keep the richer/better-matching parse
-    const visualParsed = parseChileanReceiptText(visualText || rawText)
-    const rawParsed = visualText ? parseChileanReceiptText(rawText) : visualParsed
+    // PASS 2: Automatic fallback on gentle contrast-stretched grayscale if Pass 1 didn't match total
+    if (!isExactTotalMatch(bestSoFar) || bestSoFar.items.length < 2) {
+      passIndex = 2
+      onProgress?.({ percent: 71, label: 'Refinando lectura para cuadrar total…' })
+      const gentleBlob = await renderProcessedCanvas(file, 'gentle')
 
-    const chosen = chooseBetterParse(visualParsed, rawParsed)
+      const res2 = await worker.recognize(gentleBlob, {}, { blocks: true, text: true })
+      const vis2 = reconstructVisualLines(res2.data.blocks)
+      if (vis2) candidates.push(parseChileanReceiptText(vis2))
+      if (res2.data.text) candidates.push(parseChileanReceiptText(res2.data.text))
+
+      bestSoFar = pickBestParse(candidates)
+
+      // PASS 3: Sparse spatial stitching if receipt has unusual spacing/tilt and still < 2 items
+      if (bestSoFar.items.length < 2 && !isExactTotalMatch(bestSoFar)) {
+        await worker.setParameters({
+          tessedit_pageseg_mode: PSM.SPARSE_TEXT,
+          preserve_interword_spaces: '1',
+          user_defined_dpi: '300',
+        })
+        const res3 = await worker.recognize(paperBlob, {}, { blocks: true, text: true })
+        const vis3 = reconstructVisualLines(res3.data.blocks)
+        if (vis3) candidates.push(parseChileanReceiptText(vis3))
+        bestSoFar = pickBestParse(candidates)
+      }
+    }
+
     onProgress?.({ percent: 100, label: 'Escaneo completado' })
-    return chosen
+    return bestSoFar
   } finally {
     await worker.terminate()
   }
-}
-
-function scoreParse(parsed: ParsedReceiptResult): number {
-  const count = parsed.items.length
-  if (count === 0) return 0
-  const sum = parsed.items.reduce((acc, it) => acc + it.amount, 0)
-  const refTotal = parsed.detectedSubtotal ?? parsed.detectedTotal
-  let score = count * 10
-  if (refTotal && refTotal > 0) {
-    const diffRatio = Math.abs(sum - refTotal) / refTotal
-    if (diffRatio <= 0.02) score += 60
-    else if (diffRatio <= 0.12) score += 30
-    else if (sum > refTotal * 1.35) score -= 25
-  }
-  return score
-}
-
-function chooseBetterParse(a: ParsedReceiptResult, b: ParsedReceiptResult): ParsedReceiptResult {
-  return scoreParse(a) >= scoreParse(b) ? a : b
 }

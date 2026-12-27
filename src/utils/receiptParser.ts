@@ -6,34 +6,31 @@ export interface ParsedReceiptResult {
   detectedTipPercent: number | null
   detectedSubtotal: number | null
   detectedTotal: number | null
+  detectedDiscountTotal: number
   rawText: string
 }
 
 /**
- * Lines that indicate we are still inside the store/document header at the top of the receipt.
+ * Unmistakable document-header metadata lines (strictly avoids food/product words).
  */
-const HEADER_ANCHOR_PATTERNS: RegExp[] = [
+const STRICT_HEADER_ANCHORS: RegExp[] = [
   /\br\.?\s*u\.?\s*t\.?\b/i,
   /\d{1,2}\.\d{3}\.\d{3}\s*-\s*[\dkK]/,
-  /\bboleta\b/i,
-  /\bfactura\b/i,
+  /\bboleta\s*(electr[oó]nica|de\s+venta|n[°ºo]|#|\d)/i,
+  /\bfactura\s*(electr[oó]nica|afecta|exenta)/i,
   /\bpre\s*-?\s*cuenta\b/i,
-  /\bcomanda\b/i,
   /\bs\.?\s*i\.?\s*i\.?\b/i,
-  /\bgiro\b/i,
+  /\bgiro\s*:/i,
   /\bcasa\s+matriz\b/i,
-  /\bsucursal\b/i,
-  /\bfolio\b/i,
-  /\bfecha\b/i,
-  /\bhora\b/i,
-  /\bmesa\b/i,
-  /\bgarz[oó]n\b/i,
-  /\bmesero\b/i,
-  /\batendido\b/i,
-  /\bcajero\b/i,
-  /\bcaja\b/i,
-  /\borden\s*(n[°ºo]|#)?/i,
-  /\bpedido\s*(n[°ºo]|#)?/i,
+  /\bfolio\s*[:#n°º]?\s*\d/i,
+  /\bfecha\s*[:.]?\s*\d/i,
+  /\bhora\s*[:.]?\s*\d/i,
+  /\bmesa\s*[:#n°º]?\s*\d/i,
+  /\bgarz[oó]n\s*:/i,
+  /\bmesero\s*:/i,
+  /\batendido\s+por\b/i,
+  /\bcajero\s*:/i,
+  /\bcaja\s*[:#n°º]\s*\d/i,
 ]
 
 /**
@@ -42,44 +39,48 @@ const HEADER_ANCHOR_PATTERNS: RegExp[] = [
 const TABLE_HEADER_PATTERNS: RegExp[] = [
   /\b(cant|ctd|q)\b.*\b(desc|prod|art|det|item|nombre|precio|total|valor)\b/i,
   /\b(descripci[oó]n|producto|art[ií]culo|detalle)\b.*\b(precio|total|valor|monto|importe|p\.?\s*unit)\b/i,
-  /^[-=*_.]{4,}$/,
 ]
 
 /**
- * Store address, local/branch numbers, business legal names, Chilean cities/comunas,
- * phones, and non-item metadata that must NEVER be mistaken for a purchased item.
+ * Store address, local/branch numbers, business legal names, phones, and tax notices.
+ * Carefully scoped so food/product names ("Cerveza local", "Queso Osorno", "Jugo caja") are NOT rejected.
  */
 const ADDRESS_AND_STORE_PATTERNS: RegExp[] = [
-  // Chilean street/address prefixes
-  /\b(av\.?|avda\.?|avenida|calle|pasaje|pje\.?|paseo|camino|cno\.?|ruta|alameda|diagonal|costanera|boulevard|blvd\.?|autopista|carretera|parcela|sitio|km\.?)\b/i,
-  // Store unit / local / floor / mall identifiers (prevents "LOCAL 204" or "L. 112" becoming a price!)
-  /\b(local|loc\.?|piso|oficina|of\.?|depto\.?|dpto\.?|m[oó]dulo|nivel|edificio|edif\.?|torre|bodega|estacionamiento|galer[ií]a|strip\s*center|mall|portal|centro\s+comercial)\b/i,
-  /\b(loc|l)\.?\s*\d{1,4}\b/i,
+  // Chilean street/address prefixes (requires street prefix followed by text/number)
+  /\b(av\.?|avda\.?|avenida|calle|pasaje|pje\.?|paseo|alameda|diagonal|boulevard|blvd\.?|autopista|carretera)\s+[a-záéíóúñ]/i,
+  // Store unit / local / floor / office followed by a non-price unit number (never matches formatted "$10.000" / "10.000")
+  /(?:^|(?:av\.?|avda\.?|calle|paseo|alameda|mall|plaza|portal|galer[ií]a|edificio|torre|,|-)\s.*)\b(local|loc\.?|sucursal|suc\.?|piso|oficina|of\.?|depto\.?|dpto\.?|m[oó]dulo|nivel|bodega)\s*(n[°ºo]\.?|#)?\s*\d{1,4}\b(?![.,]\d{3})/i,
+  /\b(mall|strip\s*center|centro\s+comercial|galer[ií]a\s+comercial)\b/i,
   // Legal entity & business descriptions
-  /\b(sp\.?a\.?|ltda\.?|limitada|e\.?i\.?r\.?l\.?|sociedad|comercial|inversiones|gastronom[ií]a|importadora|distribuidora|administradora|cencosud|walmart|rendic|supermercados?)\b/i,
-  // Common Chilean cities & comunas in receipt headers
-  /\b(santiago|providencia|las\s+condes|[nñ]u[nñ]oa|vitacura|lo\s+barnechea|la\s+reina|pe[nñ]alol[eé]n|macul|san\s+miguel|la\s+florida|puente\s+alto|maip[uú]|estaci[oó]n\s+central|recoleta|independencia|quilicura|huechuraba|conchal[ií]|renca|pudahuel|cerrillos|san\s+bernardo|vi[nñ]a\s+del\s+mar|valpara[ií]so|conc[oó]n|quilpu[eé]|concepci[oó]n|talcahuano|temuco|la\s+serena|coquimbo|antofagasta|iquique|arica|calama|copiap[oó]|rancagua|talca|chill[aá]n|valdivia|osorno|puerto\s+montt|puerto\s+varas|punta\s+arenas|coyhaique|regi[oó]n\s+metropolitana)\b/i,
-  // Contact, web, phone, tax resolution
-  /\b(direcci[oó]n|fono|tel[eé]fono|cel\.?|celular|whatsapp|contacto|correo|e-?mail|instagram|facebook|www\.|https?:\/\/)\b/i,
-  /\+?56\s*9?\s*\d{3,4}/,
+  /\b(sp\.?a\.?|ltda\.?|limitada|e\.?i\.?r\.?l\.?|sociedad|inversiones|gastronom[ií]a|importadora|distribuidora|administradora|cencosud|walmart|rendic|supermercados?)\b/i,
+  // Explicit address/contact labels
+  /\b(direcci[oó]n|comuna|fono|tel[eé]fono|cel\.?|celular|whatsapp|contacto|e-?mail|instagram|facebook|www\.|https?:\/\/)\b/i,
+  /\+?56\s*9?\s*\d{4}/,
   /\bres\.?\s*ex\.?\b/i,
   /\bresoluci[oó]n\b/i,
   /\btimbre\b/i,
   /\bverifique\s+documento\b/i,
   /\bdocumento\s+tributario\b/i,
+  /\bregi[oó]n\s+metropolitana\b/i,
 ]
 
+/**
+ * Comuna/city-only lines (only ignored when the line has NO currency/thousands-formatted price,
+ * or looks like "PROVIDENCIA - SANTIAGO" / "LAS CONDES 1234").
+ */
+const CITY_COMUNA_PATTERN =
+  /\b(santiago|providencia|las\s+condes|[nñ]u[nñ]oa|vitacura|lo\s+barnechea|la\s+reina|pe[nñ]alol[eé]n|macul|san\s+miguel|la\s+florida|puente\s+alto|maip[uú]|estaci[oó]n\s+central|recoleta|independencia|quilicura|huechuraba|conchal[ií]|renca|pudahuel|cerrillos|san\s+bernardo|vi[nñ]a\s+del\s+mar|valpara[ií]so|conc[oó]n|quilpu[eé]|concepci[oó]n|talcahuano|temuco|la\s+serena|coquimbo|antofagasta|iquique|arica|calama|copiap[oó]|rancagua|talca|puerto\s+montt|puerto\s+varas|punta\s+arenas|coyhaique)\b/i
+
 const IGNORED_LINE_PATTERNS: RegExp[] = [
-  ...HEADER_ANCHOR_PATTERNS,
+  ...STRICT_HEADER_ANCHORS,
   ...ADDRESS_AND_STORE_PATTERNS,
   /\belectr[oó]nic[ao]\b/i,
-  /\bneto\b/i,
+  /\b(monto\s+neto|valor\s+neto|total\s+neto|^neto\b)\b/i,
   /\bi\.?\s*v\.?\s*a\.?\b/i,
-  /\bexento\b/i,
-  /\bafecto\b/i,
+  /\b(monto\s+exento|total\s+exento|^exento\b)\b/i,
+  /\b(monto\s+afecto|total\s+afecto|^afecto\b)\b/i,
   /\bimpuesto\b/i,
   /\bvuelto\b/i,
-  /\bcambio\b/i,
   /\befectivo\b/i,
   /\btarjeta\b/i,
   /\bd[eé]bito\b/i,
@@ -94,17 +95,15 @@ const IGNORED_LINE_PATTERNS: RegExp[] = [
   /\bvisa\b|\bmastercard\b|\bamex\b/i,
   /\bgracias\b/i,
   /\bvuelva\s+pronto\b/i,
-  /\bcomuna\b/i,
   /\bcomprobante\b/i,
   /\bautorizaci[oó]n\b/i,
   /\boperaci[oó]n\b/i,
-  /\bc[oó]digo\b/i,
-  /\bdescuento\b|\bdcto\.?\b|\bdesc\.?\b|\bahorro\b/i,
+  /\bc[oó]d\.?\s*(aut|op|com|term)/i,
   /\bmedio\s+de\s+pago\b|\bforma\s+de\s+pago\b|\bdetalle\s+de\s+pago\b/i,
   /\bcant\b.*\bdesc/i,
   /\bproducto\b.*\bprecio\b/i,
   /\bdescripci[oó]n\b.*\b(total|valor|precio)\b/i,
-  /\bpagado\b|\bpor\s+pagar\b|\bsaldo\b/i,
+  /\bpagado\b|\bpor\s+pagar\b/i,
   /\bpersonas?\s*:\s*\d+/i,
   /\bcomensales?\b/i,
   /\bn[°ºo]\s*(boleta|folio|ticket|orden|pedido|mesa|caja|local|suc|op|aut|doc|cuenta)/i,
@@ -112,35 +111,36 @@ const IGNORED_LINE_PATTERNS: RegExp[] = [
 
 const SUBTOTAL_LINE_PATTERN = /\bsub\s*-?\s*total\b/i
 const TOTAL_LINE_PATTERN =
-  /\b(total\s+a\s+pagar|total\s+general|total\s+boleta|total\s+cuenta|total\s+con\s+propina|total\s+sin\s+propina|monto\s+total|total\s+venta|total\s+neto|total)\b/i
+  /\b(total\s+a\s+pagar|total\s+general|total\s+boleta|total\s+cuenta|total\s+con\s+propina|total\s+sin\s+propina|monto\s+total|total\s+venta|total\s+neto|a\s+pagar|^total\b)\b/i
 const TIP_LINE_PATTERN = /\b(propina|sugerida|servicio\s+10%|10%\s+sugerid|prop\.?\s*sug)/i
+const DISCOUNT_KEYWORD_PATTERN =
+  /\b(descuento|dcto\.?|desc\.?|ahorro|promo(ci[oó]n)?|rebaja|bonif\.?|club|puntos|cupon|cup[oó]n|oferta)\b/i
 
 const FOOTER_STOP_PATTERNS: RegExp[] = [
-  SUBTOTAL_LINE_PATTERN,
-  TOTAL_LINE_PATTERN,
-  TIP_LINE_PATTERN,
   /\b(monto\s+neto|valor\s+neto|total\s+neto)\b/i,
   /\bi\.?\s*v\.?\s*a\.?\s*(19\s*%)?\b/i,
   /\b(medio\s+de\s+pago|forma\s+de\s+pago|detalle\s+de\s+pago)\b/i,
+  /\b(redcompra|transbank|webpay|getnet|efectivo|vuelto)\b/i,
   /\b(timbre\s+electr[oó]nico|verifique\s+documento|res\.?\s*ex\.?)\b/i,
 ]
 
 /**
- * Normalizes spacing around thousands separators and OCR digit slips inside a candidate price token.
+ * Parses a positive CLP price token (handles "$12.900", "12 . 900", "4.5OO", "4.500,00", "4.500 T").
  */
-function parsePriceToken(raw: string, opts?: { allowBareSmall?: boolean }): number | null {
+function parsePriceToken(raw: string, opts?: { allowBareSmall?: boolean; minAmount?: number }): number | null {
+  const minVal = opts?.minAmount ?? 50
   let cleaned = raw
     .trim()
-    // Strip trailing tax indicators like "T", "A", "E", "*", ".-", "-"
+    // Strip trailing tax flags / dash-dot ("T", "A", "E", "*", ".-")
     .replace(/\s*(?:\.-|[*†‡]|\b[TAE]\b)\s*$/i, '')
     .replace(/\.-\s*$/, '')
-    // Strip leading currency sign (including common OCR misreads $ -> S, §)
+    // Strip leading currency sign (including OCR misreads $ -> S, §)
     .replace(/^[$§]\s*/, '')
     .replace(/^S(?=\s*\d)/, '')
     .trim()
 
-  // Reject negative amounts (discounts)
-  if (/^-/.test(cleaned)) return null
+  // Reject negative values here (handled explicitly by discount parser)
+  if (/^-/.test(cleaned) || /-$/.test(cleaned)) return null
 
   // Reject dates, times, slashes, colons
   if (/[/:]/.test(cleaned)) return null
@@ -164,13 +164,13 @@ function parsePriceToken(raw: string, opts?: { allowBareSmall?: boolean }): numb
   // Chilean format with explicit thousands separator: "9.800", "14,900", "1.250.000"
   if (/^\d{1,3}([.,]\d{3})+$/.test(cleaned)) {
     const val = Number.parseInt(cleaned.replace(/[.,]/g, ''), 10)
-    return val >= 100 && val <= 5000000 ? val : null
+    return val >= minVal && val <= 5000000 ? val : null
   }
 
-  // Plain integer CLP (e.g., "4500", "12900", "990")
-  if (/^\d{3,7}$/.test(cleaned)) {
+  // Plain integer CLP (e.g., "4500", "12900", "990", "500")
+  if (/^\d{2,7}$/.test(cleaned)) {
     const val = Number.parseInt(cleaned, 10)
-    if (val < 100 || val > 5000000) return null
+    if (val < minVal || val > 5000000) return null
     // Bare 4-digit years (1990..2035) without currency/separator are almost never a CLP price
     if (!opts?.allowBareSmall && val >= 1990 && val <= 2035 && !raw.includes('$')) {
       return null
@@ -182,21 +182,70 @@ function parsePriceToken(raw: string, opts?: { allowBareSmall?: boolean }): numb
 }
 
 /**
+ * Detects a discount / subtraction line (e.g. "DESC. PRODUCTO -600", "AHORRO -1.000", "DCTO 1.200-", "- $500").
+ * Returns the positive CLP discount amount to subtract, or null if not a discount line.
+ */
+function matchDiscountLine(line: string): { discountAmount: number; isKeywordDiscount: boolean } | null {
+  const isKeyword = DISCOUNT_KEYWORD_PATTERN.test(line)
+
+  // Pattern A: Leading minus before price at end of line: "- 1.000", "-$600", "-600", "-1.250 T"
+  const leadingNegMatch = line.match(
+    /(?:^|\s)[-\u2212\u2013]\s*([$§]?\s*\d{1,3}(?:\s*[.,]\s*[\dOo]{3})+|\$?\s*\d{2,7})\s*(?:\.-|[*]|[TAE])?\s*$/i
+  )
+  if (leadingNegMatch) {
+    const amt = parsePriceToken(leadingNegMatch[1], { allowBareSmall: true, minAmount: 10 })
+    if (amt !== null) {
+      return { discountAmount: amt, isKeywordDiscount: isKeyword }
+    }
+  }
+
+  // Pattern B: Trailing minus after price (common on Jumbo/Lider/SII POS): "1.000-", "600 -"
+  const trailingNegMatch = line.match(
+    /(?:^|\s)([$§]?\s*\d{1,3}(?:\s*[.,]\s*[\dOo]{3})+|\$?\s*\d{2,7})\s*[-\u2212\u2013]\s*([TAE])?\s*$/i
+  )
+  if (trailingNegMatch) {
+    // Exclude ".-" currency terminator (e.g., "4.200.-")!
+    if (!/\.\s*-\s*$/.test(line)) {
+      const amt = parsePriceToken(trailingNegMatch[1], { allowBareSmall: true, minAmount: 10 })
+      if (amt !== null) {
+        return { discountAmount: amt, isKeywordDiscount: isKeyword }
+      }
+    }
+  }
+
+  // Pattern C: Explicit discount keyword + positive price (when OCR drops the minus sign):
+  // e.g. "DESC. PRODUCTO 600" or "AHORRO CLUB 1.000"
+  if (isKeyword) {
+    const pm = matchTrailingPrice(line, { minAmount: 10 })
+    if (pm) {
+      return { discountAmount: pm.amount, isKeywordDiscount: true }
+    }
+  }
+
+  return null
+}
+
+/**
  * Extracts a formatted or plain CLP price from the right end of a line.
  */
-function matchTrailingPrice(line: string): {
+function matchTrailingPrice(
+  line: string,
+  opts?: { minAmount?: number }
+): {
   amount: number
   index: number
   hasCurrencyOrSeparator: boolean
   rawMatch: string
 } | null {
+  const minAmount = opts?.minAmount ?? 100
+
   // Prefer explicit currency/separator price at end (allowing spaced thousands, O->0 slips, and trailing tax code)
   const formattedRegex =
     /(?:[$§]|(?<=\s)S)?\s*(\d{1,3}(?:\s*[.,]\s*[\dOo]{3})+(?:[.,]00)?)\s*(?:\.-|[*]|[TAE])?\s*$/i
   const fmtMatch = line.match(formattedRegex)
   if (fmtMatch && fmtMatch.index !== undefined) {
     const full = fmtMatch[0]
-    const parsed = parsePriceToken(full, { allowBareSmall: true })
+    const parsed = parsePriceToken(full, { allowBareSmall: true, minAmount })
     if (parsed !== null) {
       return {
         amount: parsed,
@@ -208,12 +257,12 @@ function matchTrailingPrice(line: string): {
   }
 
   // Fallback: plain integer CLP at end (e.g. "$4500", "4500", "12900", "990 T")
-  const plainRegex = /(?:^|\s)((?:[$§]\s*)?\d{3,7}(?:[.,]00)?)\s*(?:\.-|[*]|[TAE])?\s*$/i
+  const plainRegex = /(?:^|\s)((?:[$§]\s*)?\d{2,7}(?:[.,]00)?)\s*(?:\.-|[*]|[TAE])?\s*$/i
   const plainMatch = line.match(plainRegex)
   if (plainMatch && plainMatch.index !== undefined) {
     const token = plainMatch[1]
     const hasDollar = /[$§]/.test(token)
-    const parsed = parsePriceToken(plainMatch[0], { allowBareSmall: hasDollar })
+    const parsed = parsePriceToken(plainMatch[0], { allowBareSmall: hasDollar, minAmount })
     if (parsed !== null) {
       return {
         amount: parsed,
@@ -231,20 +280,32 @@ function matchTrailingPrice(line: string): {
  * Checks whether a trailing bare integer is actually an address/local/reference number
  * (e.g., "PROVIDENCIA 1842", "LOCAL 204", "N° 450", "MESA 102").
  */
-function looksLikeNonPriceTrailingNumber(nameBeforeNumber: string, hasCurrencyOrSeparator: boolean, amount: number): boolean {
+function looksLikeNonPriceTrailingNumber(
+  nameBeforeNumber: string,
+  hasCurrencyOrSeparator: boolean,
+  amount: number
+): boolean {
   if (hasCurrencyOrSeparator) return false
 
   const trimmed = nameBeforeNumber.trim()
+
   // Ends with N°, #, No., Num, Loc, Local, Piso, Of, Depto, Km, etc.
-  if (/(?:n[°ºo]\.?|#|num\.?|loc\.?|local|piso|of\.?|oficina|depto\.?|dpto\.?|suc\.?|mesa|caja|folio|tel\.?|fono|cel\.?|cod\.?|c[oó]d\.?|aut\.?|op\.?|km\.?|ruta)\s*$/i.test(trimmed)) {
+  if (
+    /(?:n[°ºo]\.?|#|num\.?|loc\.?|local|piso|of\.?|oficina|depto\.?|dpto\.?|suc\.?|mesa|caja|folio|tel\.?|fono|cel\.?|cod\.?|c[oó]d\.?|aut\.?|op\.?|km\.?|ruta)\s*$/i.test(
+      trimmed
+    )
+  ) {
     return true
   }
 
-  // Bare 3-4 digit number not ending in 0 or 5 or 9 (like street numbers "1842", "2347", "514", "863")
-  // Real Chilean CLP prices without separators overwhelmingly end in 0, 5, or 9 (e.g. 4990, 5000, 1250, 999, 1490)
+  // City/comuna + bare number without currency/separator (e.g. "PROVIDENCIA 1842", "LAS CONDES 9000")
+  if (CITY_COMUNA_PATTERN.test(trimmed)) {
+    return true
+  }
+
+  // Bare 3-4 digit number not ending in 0, 5, or 9 (typical street/local numbers like 1842, 452, 312, 118)
   const lastDigit = amount % 10
   if (amount < 10000 && lastDigit !== 0 && lastDigit !== 5 && lastDigit !== 9) {
-    // Only reject if there's no leading quantity pattern like "2 SCHOP" or "1x CAFE"
     if (!/^\d{1,2}\s*[xX*]?\s+/.test(trimmed)) {
       return true
     }
@@ -259,8 +320,8 @@ function cleanItemName(rawName: string): string {
     .replace(/^\d{5,14}\s+/, '')
     // Strip trailing multiplier fragments left over like "2 x 4.500" or "2 x"
     .replace(/\b\d{1,2}(?:[.,]\d{1,3})?\s*[xX*]\s*[$§]?\s*[\d.,]*\s*$/, '')
-    // Strip trailing unit abbreviations when dangling ("UN", "U", "EA")
-    .replace(/\s+\b(?:UN|UND|U|C\/U)\b\s*$/i, '')
+    // Strip trailing unit abbreviations when dangling ("UN", "UND", "C/U")
+    .replace(/\s+\b(?:UN|UND|C\/U)\b\s*$/i, '')
     .replace(/[|_*~`]+/g, ' ')
     .replace(/\s+/g, ' ')
     .replace(/^[-•·.:#]+\s*/, '')
@@ -278,13 +339,37 @@ function cleanItemName(rawName: string): string {
 }
 
 /**
- * Finds where the top store/SII header ends so addresses, local numbers, and RUT metadata
- * above the item table are never parsed as purchased items.
+ * Distributes a general receipt-level discount proportionally across all items
+ * using largest-remainder integer CLP rounding so item totals still sum exactly.
+ */
+function applyProportionalDiscount(items: ReceiptItem[], discountAmount: number): void {
+  const sum = items.reduce((acc, it) => acc + it.amount, 0)
+  if (sum <= 0 || discountAmount <= 0 || discountAmount >= sum) return
+
+  const shares = items.map((it) => {
+    const exact = (it.amount / sum) * discountAmount
+    const base = Math.floor(exact)
+    return { item: it, base, rem: exact - base }
+  })
+
+  let allocated = shares.reduce((acc, s) => acc + s.base, 0)
+  let leftover = discountAmount - allocated
+
+  const sorted = [...shares].sort((a, b) => b.rem - a.rem)
+  for (let i = 0; i < sorted.length && leftover > 0; i++) {
+    sorted[i].base += 1
+    leftover -= 1
+  }
+
+  for (const s of shares) {
+    s.item.amount = Math.max(0, s.item.amount - s.base)
+  }
+}
+
+/**
+ * Finds where the top store/SII header ends WITHOUT ever skipping past real product items.
  */
 function findItemsStartIndex(lines: string[]): number {
-  const limit = Math.min(lines.length, Math.max(4, Math.ceil(lines.length * 0.58)))
-
-  // First stop scanning for header boundary once we hit subtotal/total
   let firstFooterIdx = lines.length
   for (let i = 0; i < lines.length; i++) {
     if (SUBTOTAL_LINE_PATTERN.test(lines[i]) || TOTAL_LINE_PATTERN.test(lines[i])) {
@@ -292,50 +377,52 @@ function findItemsStartIndex(lines: string[]): number {
       break
     }
   }
-  const searchLimit = Math.min(limit, firstFooterIdx)
 
-  // 1. Explicit column header row ("CANT DESCRIPCION TOTAL" or "PRODUCTO PRECIO") is the strongest boundary
+  const searchLimit = Math.min(firstFooterIdx, Math.max(4, Math.ceil(lines.length * 0.5)))
+
+  // 1. Explicit column header row ("CANT DESCRIPCION TOTAL" or "PRODUCTO PRECIO") is the clearest start
   for (let i = 0; i < searchLimit; i++) {
-    if (TABLE_HEADER_PATTERNS[0].test(lines[i]) || TABLE_HEADER_PATTERNS[1].test(lines[i])) {
+    if (TABLE_HEADER_PATTERNS.some((p) => p.test(lines[i]))) {
       return i + 1
     }
   }
 
-  // 2. Otherwise find the last clear document/store header anchor (RUT, BOLETA, SII, GIRO, ADDRESS, FECHA, MESA)
-  //    that appears BEFORE the first obvious product-with-formatted-price block.
-  let lastHeaderAnchor = -1
-  let consecutivePriceLines = 0
-
+  // 2. Otherwise walk down from line 0 through consecutive header/address lines,
+  //    STOPPING immediately once we hit the first real product-with-price line!
+  let startIdx = 0
   for (let i = 0; i < searchLimit; i++) {
     const line = lines[i]
-    const isHeaderMeta =
-      HEADER_ANCHOR_PATTERNS.some((p) => p.test(line)) ||
+    const isClearHeader =
+      STRICT_HEADER_ANCHORS.some((p) => p.test(line)) ||
       ADDRESS_AND_STORE_PATTERNS.some((p) => p.test(line)) ||
-      /\d{1,2}[/-]\d{1,2}[/-]\d{2,4}/.test(line)
+      /\d{1,2}[/-]\d{1,2}[/-]\d{2,4}/.test(line) ||
+      /^[-=*_.:~•·\s]+$/.test(line)
 
-    if (isHeaderMeta) {
-      // Only advance header boundary if we haven't already entered a clear multi-item product block
-      if (consecutivePriceLines < 2) {
-        lastHeaderAnchor = i
-      }
-      consecutivePriceLines = 0
+    if (isClearHeader) {
+      startIdx = i + 1
       continue
     }
 
+    // Check if this line is already a real product line (stop advancing header boundary!)
     const pm = matchTrailingPrice(line)
-    if (pm && !looksLikeNonPriceTrailingNumber(line.slice(0, pm.index), pm.hasCurrencyOrSeparator, pm.amount)) {
-      const nameOnly = line.slice(0, pm.index).replace(/[^a-zA-ZáéíóúñÁÉÍÓÚÑ]/g, '')
-      if (nameOnly.length >= 3) {
-        consecutivePriceLines++
+    if (pm) {
+      const nameBefore = line.slice(0, pm.index).trim()
+      const letters = nameBefore.replace(/[^a-zA-ZáéíóúñÁÉÍÓÚÑ]/g, '')
+      if (
+        letters.length >= 2 &&
+        !looksLikeNonPriceTrailingNumber(nameBefore, pm.hasCurrencyOrSeparator, pm.amount)
+      ) {
+        break
       }
     }
   }
 
-  return lastHeaderAnchor >= 0 ? lastHeaderAnchor + 1 : 0
+  return startIdx
 }
 
 /**
- * Parses raw or spatially-reconstructed OCR text from a Chilean receipt into editable items.
+ * Parses raw or spatially-reconstructed OCR text from a Chilean receipt into editable items,
+ * applying per-product and receipt-level discounts and verifying against the receipt's total.
  */
 export function parseChileanReceiptText(rawText: string): ParsedReceiptResult {
   const lines = rawText
@@ -347,6 +434,8 @@ export function parseChileanReceiptText(rawText: string): ParsedReceiptResult {
   let detectedTipPercent: number | null = null
   let detectedSubtotal: number | null = null
   let detectedTotal: number | null = null
+  let detectedDiscountTotal = 0
+  let footerGeneralDiscount = 0
 
   const startIndex = findItemsStartIndex(lines)
 
@@ -358,14 +447,34 @@ export function parseChileanReceiptText(rawText: string): ParsedReceiptResult {
   const prefixQtyOnlyRegex = /^(\d{1,2})(?:[.,]\d{1,3})?\s*(?:un|und|u)?\s*[xX*]\s*[$§]?\s*[\d.,]+$/i
 
   // Pattern for a standalone price line right under a product name ("$5.400" or "5.400")
-  const standalonePriceRegex = /^([$§]?\s*\d{1,3}(?:\s*[.,]\s*\d{3})+|\$\s*\d{3,7})\s*(?:\.-|[*]|[TAE])?\s*$/i
+  const standalonePriceRegex =
+    /^([$§]?\s*\d{1,3}(?:\s*[.,]\s*[\dOo]{3})+|\$\s*\d{2,7})\s*(?:\.-|[*]|[TAE])?\s*$/i
 
   let pendingNameLine: string | null = null
   let pendingPrefixQty: number | null = null
+  let pendingTotalLabel: 'subtotal' | 'total' | null = null
   let inFooter = false
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
+
+    // Handle 2-line TOTAL / SUBTOTAL where label was on previous line and price is on this line
+    if (pendingTotalLabel) {
+      const stand = line.match(standalonePriceRegex)
+      if (stand) {
+        const val = parsePriceToken(stand[1], { allowBareSmall: true })
+        if (val !== null) {
+          if (pendingTotalLabel === 'subtotal') {
+            detectedSubtotal = Math.max(detectedSubtotal ?? 0, val)
+          } else {
+            detectedTotal = Math.max(detectedTotal ?? 0, val)
+          }
+          pendingTotalLabel = null
+          continue
+        }
+      }
+      pendingTotalLabel = null
+    }
 
     // Always detect tip, subtotal, and grand total anywhere in the receipt
     if (TIP_LINE_PATTERN.test(line)) {
@@ -381,6 +490,8 @@ export function parseChileanReceiptText(rawText: string): ParsedReceiptResult {
       const pm = matchTrailingPrice(line)
       if (pm) {
         detectedSubtotal = Math.max(detectedSubtotal ?? 0, pm.amount)
+      } else {
+        pendingTotalLabel = 'subtotal'
       }
       pendingNameLine = null
       pendingPrefixQty = null
@@ -392,6 +503,8 @@ export function parseChileanReceiptText(rawText: string): ParsedReceiptResult {
       const pm = matchTrailingPrice(line)
       if (pm) {
         detectedTotal = Math.max(detectedTotal ?? 0, pm.amount)
+      } else {
+        pendingTotalLabel = 'total'
       }
       pendingNameLine = null
       pendingPrefixQty = null
@@ -399,12 +512,22 @@ export function parseChileanReceiptText(rawText: string): ParsedReceiptResult {
       continue
     }
 
-    // Ignore everything in top header zone or once we've entered the receipt footer
-    if (i < startIndex || inFooter) {
+    // Ignore everything in top header zone
+    if (i < startIndex) {
       continue
     }
 
-    // Stop collecting items when encountering footer markers after items have been found
+    // Inside footer: still catch general receipt-level discounts (e.g. "DESCUENTO -2.000" between Subtotal & Total)
+    if (inFooter) {
+      const footerDisc = matchDiscountLine(line)
+      if (footerDisc && !detectedTotal) {
+        footerGeneralDiscount += footerDisc.discountAmount
+        detectedDiscountTotal += footerDisc.discountAmount
+      }
+      continue
+    }
+
+    // Stop collecting items when encountering payment/tax footer markers AFTER items have been found
     if (items.length > 0 && FOOTER_STOP_PATTERNS.some((p) => p.test(line))) {
       inFooter = true
       pendingNameLine = null
@@ -418,6 +541,29 @@ export function parseChileanReceiptText(rawText: string): ParsedReceiptResult {
       continue
     }
 
+    // Product-level discount line (e.g. "DESC. PRODUCTO -600", "AHORRO 1.000-", "-$500"):
+    // Subtract directly from the immediately preceding item!
+    const discountMatch = matchDiscountLine(line)
+    if (discountMatch) {
+      if (items.length > 0) {
+        const prev = items[items.length - 1]
+        if (discountMatch.discountAmount <= prev.amount) {
+          prev.amount = Math.max(0, prev.amount - discountMatch.discountAmount)
+          detectedDiscountTotal += discountMatch.discountAmount
+          if (!prev.name.includes('(c/dcto)')) {
+            prev.name = `${prev.name} (c/dcto)`
+          }
+        } else {
+          // Larger than single item -> treat as general discount to distribute later
+          footerGeneralDiscount += discountMatch.discountAmount
+          detectedDiscountTotal += discountMatch.discountAmount
+        }
+      }
+      pendingNameLine = null
+      pendingPrefixQty = null
+      continue
+    }
+
     // Skip noise/header/address/footer lines
     if (IGNORED_LINE_PATTERNS.some((pattern) => pattern.test(line))) {
       pendingNameLine = null
@@ -427,13 +573,6 @@ export function parseChileanReceiptText(rawText: string): ParsedReceiptResult {
 
     // Skip date lines like 26/12/2026 or RUT lines
     if (/\d{1,2}[/-]\d{1,2}[/-]\d{2,4}/.test(line) || /\d{1,2}\.\d{3}\.\d{3}\s*-\s*[\dkK]/.test(line)) {
-      pendingNameLine = null
-      pendingPrefixQty = null
-      continue
-    }
-
-    // Skip negative discount lines (e.g., "PROMO -1.000" or "-500")
-    if (/(?:^|\s)-\s*[$§]?\s*\d[\d.,]*/.test(line)) {
       pendingNameLine = null
       pendingPrefixQty = null
       continue
@@ -488,7 +627,7 @@ export function parseChileanReceiptText(rawText: string): ParsedReceiptResult {
     if (!priceMatch) {
       // Could be a product name whose price/qty is on the next line
       const letters = line.replace(/[^a-zA-ZáéíóúñÁÉÍÓÚÑ]/g, '')
-      if (letters.length >= 3 && !/^\d+$/.test(line)) {
+      if (letters.length >= 3 && !/^\d+$/.test(line) && !CITY_COMUNA_PATTERN.test(line)) {
         pendingNameLine = line
       } else {
         pendingNameLine = null
@@ -562,23 +701,40 @@ export function parseChileanReceiptText(rawText: string): ParsedReceiptResult {
     pendingPrefixQty = null
   }
 
-  // Post-check: if a stray first item makes sum exceed detected subtotal/total and removing it matches exactly, prune it
-  const referenceTotal = detectedSubtotal ?? detectedTotal
-  if (referenceTotal && items.length >= 2) {
-    const sumAll = items.reduce((acc, it) => acc + it.amount, 0)
+  // Drop any $0 free items (100% discounted)
+  const nonZeroItems = items.filter((it) => it.amount > 0)
+
+  // Apply general receipt-level discount proportionally if it makes items match detectedTotal
+  if (footerGeneralDiscount > 0 && nonZeroItems.length > 0) {
+    const sumBefore = nonZeroItems.reduce((acc, it) => acc + it.amount, 0)
+    if (!detectedTotal || Math.abs(sumBefore - footerGeneralDiscount - detectedTotal) <= Math.abs(sumBefore - detectedTotal)) {
+      applyProportionalDiscount(nonZeroItems, footerGeneralDiscount)
+    }
+  }
+
+  // Post-check against detected subtotal/total:
+  // If a stray first header line makes sum exceed total and removing it matches exactly, prune it
+  const referenceTotal =
+    detectedSubtotal && detectedTipPercent
+      ? detectedSubtotal
+      : detectedTotal ?? detectedSubtotal
+
+  if (referenceTotal && nonZeroItems.length >= 2) {
+    const sumAll = nonZeroItems.reduce((acc, it) => acc + it.amount, 0)
     if (sumAll > referenceTotal) {
-      const sumWithoutFirst = sumAll - items[0].amount
+      const sumWithoutFirst = sumAll - nonZeroItems[0].amount
       if (Math.abs(sumWithoutFirst - referenceTotal) <= 100 && Math.abs(sumAll - referenceTotal) > 100) {
-        items.shift()
+        nonZeroItems.shift()
       }
     }
   }
 
   return {
-    items,
+    items: nonZeroItems,
     detectedTipPercent,
     detectedSubtotal,
     detectedTotal,
+    detectedDiscountTotal,
     rawText,
   }
 }

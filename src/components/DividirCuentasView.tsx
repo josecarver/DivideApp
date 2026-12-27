@@ -93,6 +93,10 @@ export function DividirCuentasView({
   const [showPhotoModal, setShowPhotoModal] = useState(false)
   const [ocrProgress, setOcrProgress] = useState<OcrProgressUpdate | null>(null)
   const [ocrNotice, setOcrNotice] = useState<string | null>(null)
+  const [scannedTotal, setScannedTotal] = useState<number | null>(null)
+  const [scannedSubtotal, setScannedSubtotal] = useState<number | null>(null)
+  const [scannedRawText, setScannedRawText] = useState<string | null>(null)
+  const [showRawOcr, setShowRawOcr] = useState(false)
 
   // Validation & confirmation state
   const [validationError, setValidationError] = useState<string | null>(null)
@@ -300,31 +304,46 @@ export function DividirCuentasView({
     const nextUrl = URL.createObjectURL(file)
     setReceiptPreviewUrl(nextUrl)
     setOcrNotice(null)
+    setScannedTotal(null)
+    setScannedSubtotal(null)
+    setScannedRawText(null)
+    setShowRawOcr(false)
     setValidationError(null)
     setOcrProgress({ percent: 5, label: 'Cargando imagen…' })
 
     try {
       const parsed = await scanReceiptImage(file, (update) => setOcrProgress(update))
+      setScannedTotal(parsed.detectedTotal)
+      setScannedSubtotal(parsed.detectedSubtotal)
+      setScannedRawText(parsed.rawText.trim() || null)
+
       if (parsed.items.length > 0) {
         setItems(parsed.items)
         if (parsed.detectedTipPercent !== null) {
           setTipPercent(parsed.detectedTipPercent)
         }
         const sumItems = parsed.items.reduce((acc, it) => acc + it.amount, 0)
-        const refTotal = parsed.detectedSubtotal ?? parsed.detectedTotal
+        const refTotal =
+          parsed.detectedSubtotal && parsed.detectedTipPercent
+            ? parsed.detectedSubtotal
+            : parsed.detectedTotal ?? parsed.detectedSubtotal
         const prodLabel = parsed.items.length === 1 ? 'producto' : 'productos'
+        const discTag =
+          parsed.detectedDiscountTotal > 0
+            ? ` (incluye ${formatCLP(parsed.detectedDiscountTotal)} en descuentos)`
+            : ''
 
-        if (refTotal && Math.abs(sumItems - refTotal) <= 100) {
+        if (refTotal && Math.abs(sumItems - refTotal) <= 50) {
           setOcrNotice(
-            `¡Calza exacto! Detectamos ${parsed.items.length} ${prodLabel} (${formatCLP(sumItems)}).`
+            `¡Calza exacto! Detectamos ${parsed.items.length} ${prodLabel} (${formatCLP(sumItems)})${discTag}.`
           )
         } else if (refTotal) {
           setOcrNotice(
-            `Detectamos ${parsed.items.length} ${prodLabel} (${formatCLP(sumItems)}), pero la boleta marca ${formatCLP(refTotal)}. Revisa si falta o sobra alguno.`
+            `Detectamos ${parsed.items.length} ${prodLabel} (${formatCLP(sumItems)})${discTag}, pero la boleta marca ${formatCLP(refTotal)}. Revisa abajo si falta o sobra alguno.`
           )
         } else {
           setOcrNotice(
-            `Detectamos ${parsed.items.length} ${prodLabel}. Revisa y corrige cualquier monto o nombre si hace falta.`
+            `Detectamos ${parsed.items.length} ${prodLabel}${discTag}. Revisa y corrige cualquier monto o nombre si hace falta.`
           )
         }
       } else {
@@ -507,6 +526,10 @@ export function DividirCuentasView({
     setPayerAmounts({})
     setReceiptPreviewUrl(null)
     setOcrNotice(null)
+    setScannedTotal(null)
+    setScannedSubtotal(null)
+    setScannedRawText(null)
+    setShowRawOcr(false)
     setValidationError(null)
     setFinalizedSplit(null)
     setCopied(false)
@@ -543,6 +566,14 @@ export function DividirCuentasView({
   // ========================================================================
   if (step === 'setup') {
     const canProceed = eventName.trim().length > 0 && people.length >= 2 && validItems.length > 0
+    const hasAnythingToClear = Boolean(
+      eventName.trim() ||
+        people.length > 0 ||
+        items.length > 0 ||
+        receiptPreviewUrl ||
+        ocrNotice ||
+        tipPercent > 0
+    )
 
     return (
       <>
@@ -550,14 +581,17 @@ export function DividirCuentasView({
           <>
             <div className="page-intro">
               <h1 className="page-title">Dividir cuentas</h1>
-              {splitKind === 'boleta' && (eventName || people.length > 0 || items.length > 0) && (
+              {splitKind === 'boleta' && (
                 <button
+                  id="clear-split-btn"
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-ghost btn-sm"
                   onClick={handleStartNewSplit}
+                  disabled={!hasAnythingToClear}
                   aria-label="Limpiar formulario"
+                  style={{ opacity: hasAnythingToClear ? 1 : 0.4 }}
                 >
-                  <RotateCcw size={15} />
+                  <RotateCcw size={14} />
                   Limpiar
                 </button>
               )}
@@ -798,9 +832,26 @@ export function DividirCuentasView({
           )}
 
           {ocrNotice && (
-            <div className="inline-alert is-info">
-              <Sparkles size={16} style={{ flexShrink: 0, marginTop: 1 }} />
-              <span>{ocrNotice}</span>
+            <div className="inline-alert is-info" style={{ flexDirection: 'column', gap: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, width: '100%' }}>
+                <Sparkles size={16} style={{ flexShrink: 0, marginTop: 1 }} />
+                <span style={{ flex: 1 }}>{ocrNotice}</span>
+                {scannedRawText && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    style={{ minHeight: 24, padding: '0 6px', fontSize: '0.72rem', flexShrink: 0 }}
+                    onClick={() => setShowRawOcr((prev) => !prev)}
+                  >
+                    {showRawOcr ? 'Ocultar' : 'Ver texto'}
+                  </button>
+                )}
+              </div>
+              {showRawOcr && scannedRawText && (
+                <pre className="ocr-raw-box" aria-label="Texto leído por la cámara">
+                  {scannedRawText}
+                </pre>
+              )}
             </div>
           )}
 
@@ -900,6 +951,28 @@ export function DividirCuentasView({
                   <span>Total boleta</span>
                   <span className="tabular">{formatCLP(calc.grandTotal)}</span>
                 </div>
+                {(() => {
+                  const target = scannedTotal ?? scannedSubtotal
+                  if (!target) return null
+                  const compareVal =
+                    scannedTotal !== null
+                      ? calc.grandTotal
+                      : calc.subtotal
+                  const diff = target - compareVal
+                  const matches = Math.abs(diff) <= 10 || (scannedSubtotal !== null && Math.abs(scannedSubtotal - calc.subtotal) <= 10)
+                  return (
+                    <div className={`total-match-row ${matches ? 'is-ok' : 'is-diff'}`}>
+                      <span>
+                        {matches
+                          ? '✓ Calza exacto con la boleta'
+                          : diff > 0
+                            ? `Boleta marca ${formatCLP(target)} · Faltan ${formatCLP(diff)}`
+                            : `Boleta marca ${formatCLP(target)} · Sobran ${formatCLP(Math.abs(diff))}`}
+                      </span>
+                      <span className="tabular">{formatCLP(target)}</span>
+                    </div>
+                  )
+                })()}
               </div>
             </>
           )}
