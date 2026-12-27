@@ -245,6 +245,9 @@ export function buildWhatsAppSummary(split: SavedSplit): string {
         const sharedTag = item.sharedWithCount > 1 ? ` (1/${item.sharedWithCount})` : ''
         lines.push(`  · ${item.name}${sharedTag}: ${formatCLP(item.shareAmount)}`)
       }
+      if ((share.discount ?? 0) > 0) {
+        lines.push(`  · Descuento: -${formatCLP(share.discount!)}`)
+      }
       if (share.tip > 0) {
         lines.push(`  · Propina (${split.tipPercent}%): ${formatCLP(share.tip)}`)
       }
@@ -270,10 +273,20 @@ export function buildWhatsAppSummary(split: SavedSplit): string {
     lines.push('')
   }
 
+  const discAmt = split.discountAmount ?? 0
   lines.push('──────────────')
-  if (split.tipAmount > 0) {
+  if (discAmt > 0 || split.tipAmount > 0) {
     lines.push(`Subtotal: ${formatCLP(split.subtotal)}`)
-    lines.push(`Propina (${split.tipPercent}%): ${formatCLP(split.tipAmount)}`)
+  }
+  if (discAmt > 0) {
+    const pctTag =
+      split.discountMode === 'percent' && split.discountValue ? ` (${split.discountValue}%)` : ''
+    lines.push(`Descuento${pctTag}: -${formatCLP(discAmt)}`)
+  }
+  if (split.tipAmount > 0) {
+    const tipNote =
+      discAmt > 0 ? (split.tipIncludesDiscount ? ' · con dcto' : ' · sobre original') : ''
+    lines.push(`Propina (${split.tipPercent}%${tipNote}): ${formatCLP(split.tipAmount)}`)
   }
   lines.push(`*Total cuenta: ${formatCLP(split.grandTotal)}*`)
 

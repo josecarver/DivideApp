@@ -24,6 +24,7 @@ import { EventoSplitView } from './EventoSplitView'
 import { createId, selectDebtorTransfers, selectMyDebtTransfers } from '../services/storage'
 import {
   EXTERNAL_PAYER_ID,
+  type DiscountMode,
   type PayerContribution,
   type Person,
   type ReceiptItem,
@@ -82,6 +83,9 @@ export function DividirCuentasView({
   const [personInput, setPersonInput] = useState('')
   const [items, setItems] = useState<ReceiptItem[]>([])
   const [tipPercent, setTipPercent] = useState<number>(0)
+  const [discountMode, setDiscountMode] = useState<DiscountMode>('none')
+  const [discountValue, setDiscountValue] = useState<number>(0)
+  const [tipIncludesDiscount, setTipIncludesDiscount] = useState<boolean>(false)
   const [splitMode, setSplitMode] = useState<SplitMode>('by_item')
 
   // Multi-payer state (1 or more payers; when >= 2, user enters how much each paid)
@@ -127,8 +131,11 @@ export function DividirCuentasView({
         people,
         items: validItems,
         tipPercent,
+        discountMode,
+        discountValue,
+        tipIncludesDiscount,
       }),
-    [splitMode, people, validItems, tipPercent]
+    [splitMode, people, validItems, tipPercent, discountMode, discountValue, tipIncludesDiscount]
   )
 
   // Active valid payer IDs (guaranteed at least 1)
@@ -494,6 +501,10 @@ export function DividirCuentasView({
       people,
       items: validItems,
       subtotal: calc.subtotal,
+      discountMode,
+      discountValue,
+      discountAmount: calc.discountAmount,
+      tipIncludesDiscount,
       tipPercent,
       tipAmount: calc.tipAmount,
       grandTotal: calc.grandTotal,
@@ -521,6 +532,9 @@ export function DividirCuentasView({
     setPersonInput('')
     setItems([])
     setTipPercent(0)
+    setDiscountMode('none')
+    setDiscountValue(0)
+    setTipIncludesDiscount(false)
     setSplitMode('by_item')
     setPayerIds([EXTERNAL_PAYER_ID])
     setPayerAmounts({})
@@ -572,7 +586,8 @@ export function DividirCuentasView({
         items.length > 0 ||
         receiptPreviewUrl ||
         ocrNotice ||
-        tipPercent > 0
+        tipPercent > 0 ||
+        discountMode !== 'none'
     )
 
     return (
@@ -934,18 +949,139 @@ export function DividirCuentasView({
                 </div>
               </div>
 
+              <div className="tip-bar">
+                <span className="tip-label">Descuento</span>
+                <div className="segmented-control" role="group" aria-label="Tipo de descuento">
+                  {(
+                    [
+                      ['none', 'Sin'],
+                      ['percent', '%'],
+                      ['amount', '$'],
+                    ] as const
+                  ).map(([mode, label]) => (
+                    <button
+                      key={mode}
+                      id={`discount-mode-${mode}`}
+                      type="button"
+                      className={`seg-btn ${discountMode === mode ? 'is-active' : ''}`}
+                      onClick={() => {
+                        setDiscountMode(mode)
+                        if (mode === 'none') {
+                          setDiscountValue(0)
+                        } else if (mode === 'percent' && (discountMode !== 'percent' || discountValue === 0)) {
+                          setDiscountValue(discountValue > 0 && discountValue <= 100 ? discountValue : 20)
+                        } else if (mode === 'amount' && discountMode !== 'amount') {
+                          setDiscountValue(0)
+                        }
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {discountMode !== 'none' && (
+                <div className="discount-panel">
+                  {discountMode === 'percent' ? (
+                    <div className="discount-input-row">
+                      {[10, 20, 30, 40].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          className={`discount-chip tabular ${discountValue === pct ? 'is-active' : ''}`}
+                          onClick={() => setDiscountValue(pct)}
+                        >
+                          {pct}%
+                        </button>
+                      ))}
+                      <div className="discount-pct-wrap">
+                        <input
+                          id="discount-percent-input"
+                          type="text"
+                          inputMode="numeric"
+                          className="discount-pct-input tabular"
+                          placeholder="0"
+                          value={discountValue > 0 ? String(discountValue) : ''}
+                          onChange={(e) => {
+                            const raw = parseCLP(e.target.value)
+                            setDiscountValue(Math.min(100, raw))
+                          }}
+                          aria-label="Porcentaje de descuento"
+                        />
+                        <span className="discount-pct-suffix">%</span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="price-input-wrap">
+                      <span className="price-prefix">$</span>
+                      <input
+                        id="discount-amount-input"
+                        type="text"
+                        inputMode="numeric"
+                        className="item-input price-input"
+                        placeholder="Monto del descuento"
+                        value={discountValue > 0 ? formatCLPNumber(discountValue) : ''}
+                        onChange={(e) => setDiscountValue(parseCLP(e.target.value))}
+                        aria-label="Monto del descuento en pesos"
+                      />
+                    </div>
+                  )}
+
+                  <div className="discount-tip-row">
+                    <span className="discount-tip-label">¿Propina incluye el descuento?</span>
+                    <div className="segmented-control" role="group" aria-label="Propina incluye descuento">
+                      <button
+                        id="tip-disc-no"
+                        type="button"
+                        className={`seg-btn ${!tipIncludesDiscount ? 'is-active' : ''}`}
+                        style={{ padding: '0 10px' }}
+                        onClick={() => setTipIncludesDiscount(false)}
+                      >
+                        No
+                      </button>
+                      <button
+                        id="tip-disc-yes"
+                        type="button"
+                        className={`seg-btn ${tipIncludesDiscount ? 'is-active' : ''}`}
+                        style={{ padding: '0 10px' }}
+                        onClick={() => setTipIncludesDiscount(true)}
+                      >
+                        Sí
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="totals-summary">
+                {(calc.discountAmount > 0 || tipPercent > 0) && (
+                  <div className="totals-line">
+                    <span>Subtotal</span>
+                    <span className="tabular">{formatCLP(calc.subtotal)}</span>
+                  </div>
+                )}
+                {calc.discountAmount > 0 && (
+                  <div className="totals-line totals-discount">
+                    <span>
+                      Descuento{discountMode === 'percent' && discountValue > 0 ? ` (${discountValue}%)` : ''}
+                    </span>
+                    <span className="tabular">-{formatCLP(calc.discountAmount)}</span>
+                  </div>
+                )}
                 {tipPercent > 0 && (
-                  <>
-                    <div className="totals-line">
-                      <span>Subtotal</span>
-                      <span className="tabular">{formatCLP(calc.subtotal)}</span>
-                    </div>
-                    <div className="totals-line">
-                      <span>Propina ({tipPercent}%)</span>
-                      <span className="tabular">{formatCLP(calc.tipAmount)}</span>
-                    </div>
-                  </>
+                  <div className="totals-line">
+                    <span>
+                      Propina ({tipPercent}%
+                      {calc.discountAmount > 0
+                        ? tipIncludesDiscount
+                          ? ' · con dcto'
+                          : ' · precio original'
+                        : ''}
+                      )
+                    </span>
+                    <span className="tabular">{formatCLP(calc.tipAmount)}</span>
+                  </div>
                 )}
                 <div className="totals-line totals-grand">
                   <span>Total boleta</span>
@@ -1170,6 +1306,10 @@ export function DividirCuentasView({
       people,
       items: validItems,
       subtotal: calc.subtotal,
+      discountMode,
+      discountValue,
+      discountAmount: calc.discountAmount,
+      tipIncludesDiscount,
       tipPercent,
       tipAmount: calc.tipAmount,
       grandTotal: calc.grandTotal,
@@ -1202,9 +1342,11 @@ export function DividirCuentasView({
               {splitMode === 'equal' ? 'Todos por igual' : 'Por consumo'}
             </span>
           </div>
-          {calc.tipAmount > 0 && (
+          {(calc.discountAmount > 0 || calc.tipAmount > 0) && (
             <span className="hero-mode-label tabular">
-              Subtotal {formatCLP(calc.subtotal)} + propina {tipPercent}% ({formatCLP(calc.tipAmount)})
+              Subtotal {formatCLP(calc.subtotal)}
+              {calc.discountAmount > 0 ? ` − dcto ${formatCLP(calc.discountAmount)}` : ''}
+              {calc.tipAmount > 0 ? ` + propina ${tipPercent}% (${formatCLP(calc.tipAmount)})` : ''}
             </span>
           )}
         </section>
@@ -1271,6 +1413,15 @@ export function DividirCuentasView({
                         <span className="tabular">{formatCLP(it.shareAmount)}</span>
                       </div>
                     ))
+                  )}
+                  {(share.discount ?? 0) > 0 && (
+                    <div className="share-item-line totals-discount">
+                      <span>
+                        Descuento
+                        {discountMode === 'percent' && discountValue > 0 ? ` (${discountValue}%)` : ''}
+                      </span>
+                      <span className="tabular">-{formatCLP(share.discount!)}</span>
+                    </div>
                   )}
                   {share.tip > 0 && (
                     <div className="share-item-line">

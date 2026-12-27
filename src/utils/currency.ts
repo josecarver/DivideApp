@@ -1,5 +1,6 @@
 import {
   EXTERNAL_PAYER_ID,
+  type DiscountMode,
   type PayerContribution,
   type Person,
   type PersonShare,
@@ -41,43 +42,111 @@ export function parseCLP(raw: string): number {
 }
 
 /**
- * Calculates per-person consumed shares accurately in integer CLP for both equal and itemized splits.
+ * Distributes an integer CLP amount proportionally across weights using largest-remainder rounding
+ * so the sum of allocations ALWAYS equals `total` to the exact peso.
+ */
+function allocateByWeights(total: number, weights: number[]): number[] {
+  const n = weights.length
+  const out = new Array<number>(n).fill(0)
+  if (n === 0 || total <= 0) return out
+
+  const weightSum = weights.reduce((acc, w) => acc + Math.max(0, w), 0)
+  if (weightSum <= 0) {
+    const base = Math.floor(total / n)
+    const rem = total - base * n
+    return out.map((_, idx) => base + (idx < rem ? 1 : 0))
+  }
+
+  const parts = weights.map((w, idx) => {
+    const exact = (Math.max(0, w) / weightSum) * total
+    const floorVal = Math.floor(exact)
+    return { idx, floorVal, frac: exact - floorVal, weight: w }
+  })
+
+  let allocated = 0
+  for (const p of parts) {
+    out[p.idx] = p.floorVal
+    allocated += p.floorVal
+  }
+
+  let leftover = total - allocated
+  const ranked = [...parts].sort((a, b) => b.frac - a.frac || b.weight - a.weight)
+  for (let i = 0; i < ranked.length && leftover > 0; i++) {
+    if (ranked[i].weight > 0) {
+      out[ranked[i].idx] += 1
+      leftover -= 1
+    }
+  }
+
+  return out
+}
+
+/**
+ * Calculates per-person consumed shares accurately in integer CLP for both equal and itemized splits,
+ * supporting percentage or fixed CLP discounts and tip calculated on either the original or discounted subtotal.
  */
 export function calculateShares(params: {
   mode: SplitMode
   people: Person[]
   items: ReceiptItem[]
   tipPercent: number
+  discountMode?: DiscountMode
+  discountValue?: number
+  tipIncludesDiscount?: boolean
 }): {
   subtotal: number
+  discountAmount: number
+  discountedSubtotal: number
   tipAmount: number
   grandTotal: number
   shares: PersonShare[]
 } {
-  const { mode, people, items, tipPercent } = params
+  const {
+    mode,
+    people,
+    items,
+    tipPercent,
+    discountMode = 'none',
+    discountValue = 0,
+    tipIncludesDiscount = false,
+  } = params
 
   const subtotal = items.reduce((acc, item) => acc + Math.max(0, Math.round(item.amount)), 0)
-  const tipAmount = Math.round((subtotal * Math.max(0, tipPercent)) / 100)
-  const grandTotal = subtotal + tipAmount
+
+  let discountAmount = 0
+  if (discountMode === 'percent') {
+    const pct = Math.max(0, Math.min(100, discountValue))
+    discountAmount = Math.min(subtotal, Math.round((subtotal * pct) / 100))
+  } else if (discountMode === 'amount') {
+    discountAmount = Math.min(subtotal, Math.max(0, Math.round(discountValue)))
+  }
+
+  const discountedSubtotal = Math.max(0, subtotal - discountAmount)
+  const tipBase = tipIncludesDiscount ? discountedSubtotal : subtotal
+  const tipAmount = Math.round((tipBase * Math.max(0, tipPercent)) / 100)
+  const grandTotal = discountedSubtotal + tipAmount
 
   if (people.length === 0) {
-    return { subtotal, tipAmount, grandTotal, shares: [] }
+    return { subtotal, discountAmount, discountedSubtotal, tipAmount, grandTotal, shares: [] }
   }
 
   if (mode === 'equal') {
-    const exactPerPerson = grandTotal / people.length
-    const baseTotal = Math.floor(exactPerPerson)
-    const remainder = grandTotal - baseTotal * people.length
+    const equalWeights = people.map(() => 1)
+    const subParts = allocateByWeights(subtotal, equalWeights)
+    const discParts = allocateByWeights(discountAmount, equalWeights)
+    const tipParts = allocateByWeights(tipAmount, equalWeights)
 
-    const baseSubtotal = Math.round(subtotal / people.length)
     const shares: PersonShare[] = people.map((person, index) => {
-      const total = baseTotal + (index < remainder ? 1 : 0)
-      const personTip = Math.max(0, total - baseSubtotal)
+      const personSub = subParts[index]
+      const personDisc = Math.min(personSub, discParts[index])
+      const personTip = tipParts[index]
+      const total = Math.max(0, personSub - personDisc + personTip)
       return {
         personId: person.id,
         personName: person.name,
         colorIndex: person.colorIndex,
-        subtotal: Math.min(total, baseSubtotal),
+        subtotal: personSub,
+        discount: personDisc,
         tip: personTip,
         total,
         paidAmount: 0,
@@ -86,7 +155,7 @@ export function calculateShares(params: {
       }
     })
 
-    return { subtotal, tipAmount, grandTotal, shares }
+    return { subtotal, discountAmount, discountedSubtotal, tipAmount, grandTotal, shares }
   }
 
   // Itemized split
@@ -97,6 +166,7 @@ export function calculateShares(params: {
       personName: person.name,
       colorIndex: person.colorIndex,
       subtotal: 0,
+      discount: 0,
       tip: 0,
       total: 0,
       paidAmount: 0,
@@ -129,32 +199,34 @@ export function calculateShares(params: {
   }
 
   const shares = people.map((p) => shareMap.get(p.id)!)
+  const subWeights = shares.map((s) => s.subtotal)
+  const assignedSubtotal = subWeights.reduce((acc, w) => acc + w, 0)
 
-  // Distribute tip proportionally to each person's subtotal
-  const assignedSubtotal = shares.reduce((acc, s) => acc + s.subtotal, 0)
-  if (tipAmount > 0 && assignedSubtotal > 0) {
-    let tipAllocated = 0
-    shares.forEach((share) => {
-      const exactTip = (share.subtotal / assignedSubtotal) * tipAmount
-      share.tip = Math.floor(exactTip)
-      tipAllocated += share.tip
+  // Proportional discount allocation
+  if (discountAmount > 0 && assignedSubtotal > 0) {
+    const discParts = allocateByWeights(discountAmount, subWeights)
+    shares.forEach((share, idx) => {
+      share.discount = Math.min(share.subtotal, discParts[idx])
     })
-    let leftover = tipAmount - tipAllocated
-    const bySubDesc = [...shares].sort((a, b) => b.subtotal - a.subtotal)
-    for (let i = 0; i < bySubDesc.length && leftover > 0; i++) {
-      if (bySubDesc[i].subtotal > 0) {
-        bySubDesc[i].tip += 1
-        leftover -= 1
-      }
-    }
+  }
+
+  // Proportional tip allocation (using net subtotal if tip includes discount, else original subtotal)
+  if (tipAmount > 0 && assignedSubtotal > 0) {
+    const tipWeights = tipIncludesDiscount
+      ? shares.map((s) => Math.max(0, s.subtotal - (s.discount ?? 0)))
+      : subWeights
+    const tipParts = allocateByWeights(tipAmount, tipWeights)
+    shares.forEach((share, idx) => {
+      share.tip = tipParts[idx]
+    })
   }
 
   shares.forEach((share) => {
-    share.total = share.subtotal + share.tip
+    share.total = Math.max(0, share.subtotal - (share.discount ?? 0) + share.tip)
     share.netBalance = -share.total
   })
 
-  return { subtotal, tipAmount, grandTotal, shares }
+  return { subtotal, discountAmount, discountedSubtotal, tipAmount, grandTotal, shares }
 }
 
 /**

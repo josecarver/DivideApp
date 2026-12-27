@@ -58,13 +58,17 @@ export interface SettlementTransfer {
   amount: number
 }
 
+export type DiscountMode = 'none' | 'percent' | 'amount'
+
 export interface PersonShare {
   personId: string
   personName: string
   colorIndex: number
   subtotal: number
+  /** Proportional discount applied to this person in CLP */
+  discount?: number
   tip: number
-  /** Total consumed (subtotal + tip) */
+  /** Total consumed (subtotal - discount + tip) */
   total: number
   /** Amount this person paid toward the bill */
   paidAmount: number
@@ -83,6 +87,10 @@ export interface SavedSplit {
   items: ReceiptItem[]
   eventExpenses?: EventExpense[]
   subtotal: number
+  discountMode?: DiscountMode
+  discountValue?: number
+  discountAmount?: number
+  tipIncludesDiscount?: boolean
   tipPercent: number
   tipAmount: number
   grandTotal: number

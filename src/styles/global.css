@@ -2213,6 +2213,97 @@ button:disabled {
   color: var(--ink-secondary);
 }
 
+.discount-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.discount-input-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.discount-chip {
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 0.74rem;
+  font-weight: 650;
+  transition: all 0.14s ease;
+}
+
+.discount-chip.is-active {
+  background: var(--accent-soft);
+  border-color: transparent;
+  color: var(--accent-ink);
+}
+
+.discount-pct-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 78px;
+  margin-left: auto;
+}
+
+.discount-pct-input {
+  width: 100%;
+  height: 32px;
+  padding: 0 22px 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 0.84rem;
+  font-weight: 650;
+  text-align: right;
+  outline: none;
+}
+
+.discount-pct-input:focus {
+  border-color: var(--border-focus);
+}
+
+.discount-pct-suffix {
+  position: absolute;
+  right: 8px;
+  font-size: 0.78rem;
+  font-weight: 650;
+  color: var(--ink-tertiary);
+  pointer-events: none;
+}
+
+.discount-tip-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--border-subtle);
+  flex-wrap: wrap;
+}
+
+.discount-tip-label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.totals-discount {
+  color: var(--success);
+  font-weight: 600;
+}
+
 /* Cow Mascot Animations */
 .cow-mascot {
   display: inline-block;
