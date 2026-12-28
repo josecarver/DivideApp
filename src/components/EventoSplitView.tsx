@@ -17,7 +17,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
-import { createId, selectDebtorTransfers, selectMyDebtTransfers } from '../services/storage'
+import { createId, normalizeName, selectDebtorTransfers, selectMyDebtTransfers } from '../services/storage'
 import type { EventExpense, Person, SavedSplit } from '../types/models'
 import {
   calculateEventBalance,
@@ -35,6 +35,7 @@ interface EventoSplitViewProps {
   isEditingHistory?: boolean
   onCancelHistoryEdit?: () => void
   onHistoryEditSaved?: (splitId: string) => void
+  suggestedPeople?: string[]
   historyCount: number
   onOpenHistory: () => void
   onSplitConfirmed: (split: SavedSplit) => void
@@ -56,6 +57,7 @@ export function EventoSplitView({
   isEditingHistory = false,
   onCancelHistoryEdit,
   onHistoryEditSaved,
+  suggestedPeople = [],
   historyCount,
   onOpenHistory,
   onSplitConfirmed,
@@ -555,6 +557,38 @@ export function EventoSplitView({
               <Plus size={18} />
             </button>
           </form>
+
+          {(() => {
+            const addedKeys = new Set(people.map((p) => normalizeName(p.name)))
+            const q = normalizeName(personInput)
+            const filtered = suggestedPeople
+              .filter((name) => {
+                const k = normalizeName(name)
+                if (!k || k === 'yo' || addedKeys.has(k)) return false
+                return !q || k.includes(q)
+              })
+              .slice(0, 6)
+            if (filtered.length === 0) return null
+            return (
+              <div className="history-people-suggest" aria-label="Personas frecuentes">
+                <span className="suggest-label">Frecuentes:</span>
+                {filtered.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className="suggest-person-pill"
+                    onClick={() => {
+                      addPerson(name)
+                      setPersonInput('')
+                    }}
+                  >
+                    <Plus size={11} />
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )
+          })()}
 
           {people.length > 0 && (
             <div className="chips-wrap" role="list" aria-label="Participantes del evento">

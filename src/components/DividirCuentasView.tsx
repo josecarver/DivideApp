@@ -23,7 +23,12 @@ import {
 } from 'lucide-react'
 import { EventoSplitView } from './EventoSplitView'
 import { SplitHistoryView } from './SplitHistoryView'
-import { createId, selectDebtorTransfers, selectMyDebtTransfers } from '../services/storage'
+import {
+  createId,
+  normalizeName,
+  selectDebtorTransfers,
+  selectMyDebtTransfers,
+} from '../services/storage'
 import {
   EXTERNAL_PAYER_ID,
   type DiscountMode,
@@ -42,7 +47,6 @@ import {
   parseCLP,
 } from '../utils/currency'
 import { scanReceiptImage, type OcrProgressUpdate } from '../utils/receiptOcr'
-import { createSampleChileanReceipt } from '../utils/receiptParser'
 import { buildWhatsAppSummary, copyToClipboard, openWhatsAppShare } from '../utils/whatsapp'
 
 type FlowStep = 'setup' | 'assign' | 'preview' | 'done' | 'history'
@@ -133,6 +137,31 @@ export function DividirCuentasView({
     () => people.some((p) => p.name.trim().toLowerCase() === 'yo'),
     [people]
   )
+
+  const historyPeopleNames = useMemo(() => {
+    const stats = new Map<string, { name: string; count: number; latest: number }>()
+    for (const split of savedSplits) {
+      const ts = split.createdAt ?? 0
+      for (const p of split.people) {
+        const clean = p.name.trim()
+        const key = normalizeName(clean)
+        if (!key || key === 'yo') continue
+        const prev = stats.get(key)
+        if (!prev) {
+          stats.set(key, { name: clean, count: 1, latest: ts })
+        } else {
+          prev.count += 1
+          if (ts > prev.latest) {
+            prev.latest = ts
+            prev.name = clean
+          }
+        }
+      }
+    }
+    return Array.from(stats.values())
+      .sort((a, b) => b.count - a.count || b.latest - a.latest)
+      .map((entry) => entry.name)
+  }, [savedSplits])
 
   const calc = useMemo(
     () =>
@@ -383,17 +412,6 @@ export function DividirCuentasView({
     }
   }
 
-  function handleLoadSample() {
-    const sample = createSampleChileanReceipt()
-    if (!eventName.trim()) {
-      setEventName(sample.eventName)
-    }
-    setItems(sample.items)
-    setTipPercent(sample.tipPercent)
-    setOcrNotice('Cargamos una boleta de ejemplo editable para que pruebes el flujo.')
-    setValidationError(null)
-  }
-
   // ---- Item editing ----
   function addEmptyItem() {
     setItems((prev) => [...prev, { id: createId('item'), name: '', amount: 0, assignedPersonIds: [] }])
@@ -578,7 +596,7 @@ export function DividirCuentasView({
       setValidationError(
         `Hay ${unassignedItemsCount} ${
           unassignedItemsCount === 1 ? 'producto sin asignar' : 'productos sin asignar'
-        }. Toca "Cambiar quién pidió qué" para asignarlo, o "Todos por igual".`
+        }. Toca "Editar lo que pidió cada uno" para asignarlo, o "Cambiar a que todos pagaremos por igual".`
       )
       return
     }
@@ -753,15 +771,13 @@ export function DividirCuentasView({
           <>
             <div className="page-intro">
               <h1 className="page-title">Dividir cuentas</h1>
-              {splitKind === 'boleta' && (
+              {splitKind === 'boleta' && hasAnythingToClear && (
                 <button
                   id="clear-split-btn"
                   type="button"
                   className="btn btn-ghost btn-sm"
                   onClick={handleStartNewSplit}
-                  disabled={!hasAnythingToClear}
                   aria-label="Limpiar formulario"
-                  style={{ opacity: hasAnythingToClear ? 1 : 0.4 }}
                 >
                   <RotateCcw size={14} />
                   Limpiar
@@ -842,6 +858,7 @@ export function DividirCuentasView({
             isEditingHistory={Boolean(editingHistoryId)}
             onCancelHistoryEdit={handleCancelHistoryEdit}
             onHistoryEditSaved={handleEventoEditSaved}
+            suggestedPeople={historyPeopleNames}
             historyCount={savedSplits.length}
             onOpenHistory={() => {
               setHistoryReturnId(null)
@@ -926,6 +943,38 @@ export function DividirCuentasView({
               <Plus size={18} />
             </button>
           </form>
+
+          {(() => {
+            const addedKeys = new Set(people.map((p) => normalizeName(p.name)))
+            const q = normalizeName(personInput)
+            const filtered = historyPeopleNames
+              .filter((name) => {
+                const k = normalizeName(name)
+                if (!k || k === 'yo' || addedKeys.has(k)) return false
+                return !q || k.includes(q)
+              })
+              .slice(0, 6)
+            if (filtered.length === 0) return null
+            return (
+              <div className="history-people-suggest" aria-label="Personas frecuentes">
+                <span className="suggest-label">Frecuentes:</span>
+                {filtered.map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className="suggest-person-pill"
+                    onClick={() => {
+                      addPerson(name)
+                      setPersonInput('')
+                    }}
+                  >
+                    <Plus size={11} />
+                    {name}
+                  </button>
+                ))}
+              </div>
+            )
+          })()}
 
           {people.length > 0 && (
             <div className="chips-wrap" role="list" aria-label="Personas en la cuenta">
@@ -1099,18 +1148,6 @@ export function DividirCuentasView({
               <Plus size={14} />
               Agregar producto
             </button>
-
-            {items.length === 0 && (
-              <button
-                id="load-sample-btn"
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={handleLoadSample}
-              >
-                <Sparkles size={13} />
-                Boleta de ejemplo
-              </button>
-            )}
           </div>
 
           {validItems.length > 0 && (
@@ -1211,7 +1248,9 @@ export function DividirCuentasView({
                   )}
 
                   <div className="discount-tip-row">
-                    <span className="discount-tip-label">¿Propina incluye el descuento?</span>
+                    <span className="discount-tip-label">
+                      ¿La propina también está incluida en el descuento?
+                    </span>
                     <div className="segmented-control" role="group" aria-label="Propina incluye descuento">
                       <button
                         id="tip-disc-no"
@@ -1326,31 +1365,24 @@ export function DividirCuentasView({
                 Guardar cambios
               </button>
             </div>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 8,
-              }}
-            >
-              <button
-                id="split-equal-btn"
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={handleEqualSplit}
-              >
-                <Users size={14} />
-                Todos por igual
-              </button>
+            <div className="edit-history-alt-links">
               <button
                 id="go-to-divide-btn"
                 type="button"
-                className="btn btn-ghost btn-sm"
+                className="edit-history-alt-btn"
                 onClick={handleGoToAssign}
               >
-                Cambiar quién pidió qué
+                <span>Editar lo que pidió cada uno</span>
                 <ArrowRight size={14} />
+              </button>
+              <button
+                id="split-equal-btn"
+                type="button"
+                className="edit-history-alt-btn"
+                onClick={handleEqualSplit}
+              >
+                <Users size={14} />
+                <span>Cambiar a que todos pagaremos por igual</span>
               </button>
             </div>
           </>
@@ -1538,7 +1570,7 @@ export function DividirCuentasView({
           className="btn btn-primary btn-block"
           onClick={handleCalculateDivide}
         >
-          Dívide
+          Divide
           <ArrowRight size={18} />
         </button>
       </>

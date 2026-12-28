@@ -7,6 +7,8 @@ import { MisDeudasView } from './components/MisDeudasView'
 import { storageService } from './services/storage'
 import type { DebtorEntry, MyDebtEntry, SavedSplit, TabId, ThemeMode } from './types/models'
 
+const APP_VERSION = '1'
+
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>('split')
   const [theme, setTheme] = useState<ThemeMode>(() => storageService.getTheme())
@@ -95,7 +97,10 @@ export function App() {
           <div className="brand-lockup">
             <CowMascot size={48} />
             <div className="brand-title-wrap">
-              <span className="brand-name">VaquitaApp</span>
+              <div className="brand-name-row">
+                <span className="brand-name">VaquitaApp</span>
+                <span className="brand-version tabular">{APP_VERSION}</span>
+              </div>
               <span className="brand-tagline">Cuentas claras conservan la... ¿?</span>
             </div>
           </div>
@@ -116,7 +121,7 @@ export function App() {
         </header>
 
         <main className="app-main">
-          {activeTab === 'split' && (
+          <div style={{ display: activeTab === 'split' ? 'contents' : 'none' }}>
             <DividirCuentasView
               savedSplits={savedSplits}
               onSplitConfirmed={handleSplitConfirmed}
@@ -124,7 +129,7 @@ export function App() {
               onGoToDebtors={() => setActiveTab('debtors')}
               onGoToMyDebts={() => setActiveTab('my-debts')}
             />
-          )}
+          </div>
           {activeTab === 'debtors' && (
             <DeudoresView debtors={debtors} onDebtorsChange={handleDebtorsChange} />
           )}

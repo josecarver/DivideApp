@@ -7,6 +7,7 @@ import {
   ChevronRight,
   History,
   Landmark,
+  Pencil,
   Plus,
   RotateCcw,
   Search,
@@ -110,9 +111,15 @@ export function DeudoresView({ debtors, onDebtorsChange }: DeudoresViewProps) {
   const [formError, setFormError] = useState<string | null>(null)
   const [disambiguation, setDisambiguation] = useState<DisambiguationCandidate[] | null>(null)
 
-  // Detail view partial payment state
+  // Detail view partial payment & inline edit state
   const [partialDebtId, setPartialDebtId] = useState<string | null>(null)
   const [partialAmount, setPartialAmount] = useState(0)
+  const [editingPersonName, setEditingPersonName] = useState(false)
+  const [personNameDraft, setPersonNameDraft] = useState('')
+  const [editingDebtId, setEditingDebtId] = useState<string | null>(null)
+  const [editDebtReason, setEditDebtReason] = useState('')
+  const [editDebtAmount, setEditDebtAmount] = useState(0)
+  const [editDebtNote, setEditDebtNote] = useState('')
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null)
   const [toastVisible, setToastVisible] = useState(false)
   const toastHideTimerRef = useRef<number | null>(null)
@@ -473,6 +480,82 @@ export function DeudoresView({ debtors, onDebtorsChange }: DeudoresViewProps) {
     setDisambiguation(null)
   }
 
+  function handleSavePersonName(group: PersonGroup) {
+    const clean = personNameDraft.trim()
+    if (!clean) return
+    const normNew = normalizeName(clean)
+    const matchingOther = allProfiles.find(
+      (p) => p.personKey !== group.personKey && normalizeName(p.personName) === normNew
+    )
+    const targetKey = matchingOther ? matchingOther.personKey : group.personKey
+    const targetColor = matchingOther ? matchingOther.colorIndex : group.colorIndex
+
+    const next = debtors.map((entry) =>
+      entry.personKey === group.personKey
+        ? {
+            ...entry,
+            personKey: targetKey,
+            personName: clean,
+            colorIndex: targetColor,
+          }
+        : entry
+    )
+    onDebtorsChange(next)
+    setSelectedPersonKey(targetKey)
+    setEditingPersonName(false)
+    showToast(matchingOther ? `Unificado con ${clean}` : 'Nombre actualizado')
+  }
+
+  function handleStartEditDebt(debt: DebtorEntry) {
+    if (editingDebtId === debt.id) {
+      setEditingDebtId(null)
+      return
+    }
+    setPartialDebtId(null)
+    setPartialAmount(0)
+    setEditingDebtId(debt.id)
+    setEditDebtReason(debt.eventName)
+    setEditDebtAmount(debt.amount)
+    setEditDebtNote(debt.note ?? '')
+  }
+
+  function handleSaveDebtEdit(debt: DebtorEntry) {
+    const cleanReason = editDebtReason.trim()
+    if (!cleanReason || editDebtAmount <= 0) return
+    const nextPaid = Math.min(debt.paidAmount, editDebtAmount)
+    const isNowPaid = nextPaid >= editDebtAmount
+    const nowISO = new Date().toISOString()
+
+    const next = debtors.map((d) =>
+      d.id === debt.id
+        ? {
+            ...d,
+            eventName: cleanReason,
+            amount: editDebtAmount,
+            paidAmount: nextPaid,
+            status: isNowPaid
+              ? ('paid' as const)
+              : nextPaid > 0
+                ? ('partial' as const)
+                : ('pending' as const),
+            paidAtISO: isNowPaid ? (d.paidAtISO ?? nowISO) : undefined,
+            note: editDebtNote.trim() || undefined,
+          }
+        : d
+    )
+    onDebtorsChange(next)
+    setEditingDebtId(null)
+
+    if (isNowPaid && selectedPersonKey) {
+      const stillPending = next.some(
+        (d) => d.personKey === selectedPersonKey && d.status !== 'paid' && d.amount - d.paidAmount > 0
+      )
+      if (!stillPending) setSelectedPersonKey(null)
+    }
+
+    showToast('Deuda actualizada')
+  }
+
   function handleSaveBankModal(e: React.FormEvent) {
     e.preventDefault()
     storageService.saveBankDetails(bankDraft)
@@ -507,6 +590,8 @@ export function DeudoresView({ debtors, onDebtorsChange }: DeudoresViewProps) {
             onClick={() => {
               setSelectedPersonKey(null)
               setPartialDebtId(null)
+              setEditingPersonName(false)
+              setEditingDebtId(null)
             }}
           >
             <ArrowLeft size={17} />
@@ -526,19 +611,74 @@ export function DeudoresView({ debtors, onDebtorsChange }: DeudoresViewProps) {
         {/* Clean Header: Name + Total on the right, then compact Cobrar & Pagar todo */}
         <section className="hero-summary">
           <div className="person-share-head">
-            <div className="person-share-identity">
+            <div className="person-share-identity" style={{ flex: 1, minWidth: 0 }}>
               <span
                 className={`person-avatar person-avatar-lg avatar-c${activePersonGroup.colorIndex}`}
               >
                 {getInitials(activePersonGroup.personName)}
               </span>
-              <h1 className="page-title" style={{ fontSize: '1.22rem' }}>
-                {activePersonGroup.personName}
-              </h1>
+              {editingPersonName ? (
+                <form
+                  className="person-name-edit-row"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    handleSavePersonName(activePersonGroup)
+                  }}
+                >
+                  <input
+                    type="text"
+                    className="item-input"
+                    style={{ height: 32, fontSize: '0.92rem', flex: 1, minWidth: 0 }}
+                    value={personNameDraft}
+                    onChange={(e) => setPersonNameDraft(e.target.value)}
+                    aria-label="Editar nombre del deudor"
+                    autoFocus
+                  />
+                  <button
+                    type="submit"
+                    className="debt-icon-btn is-pay"
+                    disabled={!personNameDraft.trim()}
+                    aria-label="Guardar nombre"
+                    title="Guardar"
+                  >
+                    <Check size={14} strokeWidth={2.6} />
+                  </button>
+                  <button
+                    type="button"
+                    className="debt-icon-btn"
+                    onClick={() => setEditingPersonName(false)}
+                    aria-label="Cancelar edición"
+                    title="Cancelar"
+                  >
+                    <X size={14} />
+                  </button>
+                </form>
+              ) : (
+                <div className="person-name-edit-row">
+                  <h1 className="page-title" style={{ fontSize: '1.22rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {activePersonGroup.personName}
+                  </h1>
+                  <button
+                    id="debtor-edit-name-btn"
+                    type="button"
+                    className="person-edit-trigger"
+                    onClick={() => {
+                      setPersonNameDraft(activePersonGroup.personName)
+                      setEditingPersonName(true)
+                    }}
+                    aria-label="Editar nombre del deudor"
+                    title="Editar nombre"
+                  >
+                    <Pencil size={13} />
+                  </button>
+                </div>
+              )}
             </div>
-            <span className="hero-total-amount tabular" style={{ fontSize: '1.48rem' }}>
-              {formatCLP(activePersonGroup.totalPending)}
-            </span>
+            {!editingPersonName && (
+              <span className="hero-total-amount tabular" style={{ fontSize: '1.48rem' }}>
+                {formatCLP(activePersonGroup.totalPending)}
+              </span>
+            )}
           </div>
 
           <div className="action-pair" style={{ marginTop: 8, gap: 8 }}>
@@ -565,11 +705,12 @@ export function DeudoresView({ debtors, onDebtorsChange }: DeudoresViewProps) {
           </div>
         </section>
 
-        {/* Simplified Debt List: Name + Amount + [Check icon] [Abono] [Trash icon] */}
+        {/* Simplified Debt List: Name + Amount + [Check] [Abono] [Edit] [Trash] */}
         <div className="debtor-cards-list">
           {activePersonGroup.debts.map((debt) => {
             const remaining = Math.max(0, debt.amount - debt.paidAmount)
             const isPartialOpen = partialDebtId === debt.id
+            const isEditOpen = editingDebtId === debt.id
             const splitOriginLabel =
               debt.source === 'boleta' ? 'Boleta' : debt.source === 'evento' ? 'Evento' : null
 
@@ -611,6 +752,7 @@ export function DeudoresView({ debtors, onDebtorsChange }: DeudoresViewProps) {
                       type="button"
                       className={`debt-abono-btn ${isPartialOpen ? 'is-active' : ''}`}
                       onClick={() => {
+                        setEditingDebtId(null)
                         if (isPartialOpen) {
                           setPartialDebtId(null)
                           setPartialAmount(0)
@@ -624,6 +766,15 @@ export function DeudoresView({ debtors, onDebtorsChange }: DeudoresViewProps) {
                     </button>
                     <button
                       type="button"
+                      className={`debt-icon-btn ${isEditOpen ? 'is-active' : ''}`}
+                      onClick={() => handleStartEditDebt(debt)}
+                      aria-label={`Editar ${debt.eventName}`}
+                      title="Editar"
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
+                      type="button"
                       className="debt-icon-btn is-del"
                       onClick={() => handleDeleteEntry(debt.id)}
                       aria-label={`Borrar ${debt.eventName}`}
@@ -634,7 +785,66 @@ export function DeudoresView({ debtors, onDebtorsChange }: DeudoresViewProps) {
                   </div>
                 </div>
 
-                {debt.note && <p className="simple-debt-note">{debt.note}</p>}
+                {!isEditOpen && debt.note && <p className="simple-debt-note">{debt.note}</p>}
+
+                {isEditOpen && (
+                  <form
+                    className="inline-edit-box"
+                    onSubmit={(e) => {
+                      e.preventDefault()
+                      handleSaveDebtEdit(debt)
+                    }}
+                  >
+                    <div className="inline-edit-grid">
+                      <input
+                        type="text"
+                        className="item-input"
+                        placeholder="Motivo"
+                        value={editDebtReason}
+                        onChange={(e) => setEditDebtReason(e.target.value)}
+                        aria-label="Editar motivo"
+                        autoFocus
+                      />
+                      <div className="price-input-wrap">
+                        <span className="price-prefix">$</span>
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          className="item-input price-input"
+                          placeholder="0"
+                          value={editDebtAmount > 0 ? formatCLPNumber(editDebtAmount) : ''}
+                          onChange={(e) => setEditDebtAmount(parseCLP(e.target.value))}
+                          aria-label="Editar monto"
+                        />
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      className="item-input"
+                      placeholder="Observación (opcional)"
+                      value={editDebtNote}
+                      onChange={(e) => setEditDebtNote(e.target.value)}
+                      aria-label="Editar observación"
+                    />
+                    <div className="inline-edit-actions">
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() => setEditingDebtId(null)}
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-sm"
+                        disabled={!editDebtReason.trim() || editDebtAmount <= 0}
+                      >
+                        <Check size={14} />
+                        Guardar
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 {isPartialOpen && (
                   <form
