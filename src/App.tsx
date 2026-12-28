@@ -7,7 +7,7 @@ import { MisDeudasView } from './components/MisDeudasView'
 import { storageService } from './services/storage'
 import type { DebtorEntry, MyDebtEntry, SavedSplit, TabId, ThemeMode } from './types/models'
 
-const APP_VERSION = '1.1'
+const APP_VERSION = '1.2'
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>('split')

@@ -123,6 +123,14 @@ export function DividirCuentasView({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const personInputRef = useRef<HTMLInputElement | null>(null)
+  const [personInputFocused, setPersonInputFocused] = useState(false)
+  const personBlurTimerRef = useRef<number | null>(null)
+
+  useEffect(() => {
+    return () => {
+      if (personBlurTimerRef.current !== null) window.clearTimeout(personBlurTimerRef.current)
+    }
+  }, [])
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
@@ -931,6 +939,18 @@ export function DividirCuentasView({
               placeholder="Nombre (ej: Camila, Diego…)"
               value={personInput}
               onChange={(e) => setPersonInput(e.target.value)}
+              onFocus={() => {
+                if (personBlurTimerRef.current !== null) {
+                  window.clearTimeout(personBlurTimerRef.current)
+                  personBlurTimerRef.current = null
+                }
+                setPersonInputFocused(true)
+              }}
+              onBlur={() => {
+                personBlurTimerRef.current = window.setTimeout(() => {
+                  setPersonInputFocused(false)
+                }, 150)
+              }}
               autoComplete="off"
             />
             <button
@@ -944,37 +964,40 @@ export function DividirCuentasView({
             </button>
           </form>
 
-          {(() => {
-            const addedKeys = new Set(people.map((p) => normalizeName(p.name)))
-            const q = normalizeName(personInput)
-            const filtered = historyPeopleNames
-              .filter((name) => {
-                const k = normalizeName(name)
-                if (!k || k === 'yo' || addedKeys.has(k)) return false
-                return !q || k.includes(q)
-              })
-              .slice(0, 6)
-            if (filtered.length === 0) return null
-            return (
-              <div className="history-people-suggest" aria-label="Personas frecuentes">
-                <span className="suggest-label">Frecuentes:</span>
-                {filtered.map((name) => (
-                  <button
-                    key={name}
-                    type="button"
-                    className="suggest-person-pill"
-                    onClick={() => {
-                      addPerson(name)
-                      setPersonInput('')
-                    }}
-                  >
-                    <Plus size={11} />
-                    {name}
-                  </button>
-                ))}
-              </div>
-            )
-          })()}
+          {personInputFocused &&
+            (() => {
+              const addedKeys = new Set(people.map((p) => normalizeName(p.name)))
+              const q = normalizeName(personInput)
+              const filtered = historyPeopleNames
+                .filter((name) => {
+                  const k = normalizeName(name)
+                  if (!k || k === 'yo' || addedKeys.has(k)) return false
+                  return !q || k.includes(q)
+                })
+                .slice(0, 6)
+              if (filtered.length === 0) return null
+              return (
+                <div className="history-people-suggest" aria-label="Personas frecuentes">
+                  <span className="suggest-label">Frecuentes:</span>
+                  {filtered.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      className="suggest-person-pill"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => {
+                        addPerson(name)
+                        setPersonInput('')
+                        personInputRef.current?.focus()
+                      }}
+                    >
+                      <Plus size={11} />
+                      {name}
+                    </button>
+                  ))}
+                </div>
+              )
+            })()}
 
           {people.length > 0 && (
             <div className="chips-wrap" role="list" aria-label="Personas en la cuenta">
