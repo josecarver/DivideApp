@@ -3,9 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CalendarRange,
-  Check,
   ChevronRight,
-  Copy,
   Pencil,
   ReceiptText,
   Search,
@@ -16,7 +14,7 @@ import {
 import { normalizeName } from '../services/storage'
 import type { SavedSplit } from '../types/models'
 import { formatCLP } from '../utils/currency'
-import { buildWhatsAppSummary, copyToClipboard, openWhatsAppShare } from '../utils/whatsapp'
+import { buildWhatsAppSummary, openWhatsAppShare } from '../utils/whatsapp'
 import { CowMascot } from './CowMascot'
 
 interface SplitHistoryViewProps {
@@ -54,7 +52,6 @@ export function SplitHistoryView({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [showSearch, setShowSearch] = useState(false)
-  const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
@@ -76,14 +73,6 @@ export function SplitHistoryView({
     })
   }, [splits, searchQuery])
 
-  async function handleCopy(split: SavedSplit) {
-    const ok = await copyToClipboard(buildWhatsAppSummary(split))
-    if (ok) {
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2200)
-    }
-  }
-
   // ========================================================================
   // DETAIL VIEW FOR A SAVED SPLIT
   // ========================================================================
@@ -99,38 +88,11 @@ export function SplitHistoryView({
           <button
             type="button"
             className="back-link"
-            onClick={() => {
-              setSelectedId(null)
-              setCopied(false)
-            }}
+            onClick={() => setSelectedId(null)}
           >
             <ArrowLeft size={17} />
             Historial
           </button>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <button
-              id="history-edit-btn"
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => onEditSplit(selectedSplit)}
-            >
-              <Pencil size={13} />
-              Editar
-            </button>
-            <button
-              type="button"
-              className="icon-action-btn is-danger"
-              onClick={() => {
-                onDeleteSplit(selectedSplit.id)
-                setSelectedId(null)
-              }}
-              aria-label="Eliminar del historial"
-              title="Eliminar"
-            >
-              <Trash2 size={14} />
-            </button>
-          </div>
         </div>
 
         <section className="hero-summary">
@@ -164,24 +126,40 @@ export function SplitHistoryView({
             )
           )}
 
-          <div className="action-pair" style={{ marginTop: 8, gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
             <button
+              id="history-share-btn"
               type="button"
               className="btn btn-whatsapp btn-sm"
-              style={{ minHeight: 34, fontSize: '0.81rem' }}
+              style={{ flex: 1, minHeight: 34, fontSize: '0.81rem' }}
               onClick={() => openWhatsAppShare(waMessage)}
             >
               <Share2 size={13} />
-              WhatsApp
+              Compartir
             </button>
             <button
+              id="history-edit-btn"
               type="button"
               className="btn btn-secondary btn-sm"
-              style={{ minHeight: 34, fontSize: '0.81rem' }}
-              onClick={() => handleCopy(selectedSplit)}
+              style={{ flex: 1, minHeight: 34, fontSize: '0.81rem' }}
+              onClick={() => onEditSplit(selectedSplit)}
             >
-              {copied ? <Check size={13} /> : <Copy size={13} />}
-              {copied ? 'Copiado' : 'Copiar resumen'}
+              <Pencil size={13} />
+              Editar
+            </button>
+            <button
+              id="history-delete-btn"
+              type="button"
+              className="icon-action-btn is-danger"
+              style={{ width: 34, height: 34 }}
+              onClick={() => {
+                onDeleteSplit(selectedSplit.id)
+                setSelectedId(null)
+              }}
+              aria-label="Eliminar del historial"
+              title="Eliminar"
+            >
+              <Trash2 size={14} />
             </button>
           </div>
         </section>
@@ -300,25 +278,6 @@ export function SplitHistoryView({
             </div>
           </section>
         )}
-
-        <div className="action-pair">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => onEditSplit(selectedSplit)}
-          >
-            <Pencil size={15} />
-            Editar
-          </button>
-          <button
-            type="button"
-            className="btn btn-whatsapp"
-            onClick={() => openWhatsAppShare(waMessage)}
-          >
-            <Share2 size={15} />
-            Compartir
-          </button>
-        </div>
       </>
     )
   }
@@ -406,10 +365,7 @@ export function SplitHistoryView({
                 type="button"
                 className="debtor-person-card"
                 role="listitem"
-                onClick={() => {
-                  setSelectedId(split.id)
-                  setCopied(false)
-                }}
+                onClick={() => setSelectedId(split.id)}
               >
                 <div className="person-share-identity" style={{ flex: 1 }}>
                   <span
