@@ -42,6 +42,8 @@
   --warning-soft: rgba(180, 83, 9, 0.11);
   --danger: #c53030;
   --danger-soft: rgba(197, 48, 48, 0.1);
+  --cuotas: #1d5fa3;
+  --cuotas-soft: rgba(29, 95, 163, 0.11);
 
   /* Elevation */
   --shadow-xs: 0 1px 2px rgba(17, 24, 39, 0.04);
@@ -100,13 +102,15 @@
 
   /* Semantic */
   --success: #4ade80;
-  --success-soft: rgba(74, 222, 128, 0.13);
+  --success-soft: rgba(74, 222, 128, 0.14);
   --whatsapp: #22c55e;
   --whatsapp-hover: #16a34a;
   --warning: #fbbf24;
   --warning-soft: rgba(251, 191, 36, 0.14);
   --danger: #f87171;
   --danger-soft: rgba(248, 113, 113, 0.14);
+  --cuotas: #60a5fa;
+  --cuotas-soft: rgba(96, 165, 250, 0.15);
 
   /* Elevation */
   --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);

@@ -2757,5 +2757,274 @@ button:disabled {
   }
 }
 
+/* ==========================================================================
+   Préstamo / Compra en cuotas (Deudores)
+   ========================================================================== */
+
+.hero-cuotas-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--cuotas);
+  line-height: 1.25;
+}
+
+.hero-cuotas-sub-meta {
+  font-weight: 600;
+  font-size: 0.74rem;
+  opacity: 0.82;
+}
+
+.person-cuotas-sub {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--cuotas);
+  line-height: 1.2;
+}
+
+.cuotas-amount-col {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.cuotas-toggle-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  color: var(--ink-primary);
+  font-size: 0.83rem;
+  font-weight: 650;
+  transition: border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.cuotas-toggle-row.is-on {
+  border-color: var(--cuotas);
+  background: var(--cuotas-soft);
+  color: var(--cuotas);
+}
+
+.cuotas-toggle-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.cuotas-switch {
+  width: 36px;
+  height: 21px;
+  border-radius: 999px;
+  background: var(--border-medium);
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  transition: background-color 0.18s ease;
+  flex-shrink: 0;
+}
+
+.cuotas-switch.is-on {
+  background: var(--cuotas);
+}
+
+.cuotas-switch-thumb {
+  width: 17px;
+  height: 17px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+  transform: translateX(0);
+  transition: transform 0.18s var(--ease-out);
+}
+
+.cuotas-switch.is-on .cuotas-switch-thumb {
+  transform: translateX(15px);
+}
+
+.cuotas-config-box {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 10px 11px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.cuotas-config-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cuotas-presets {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.cuotas-preset-btn {
+  min-width: 34px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 0.76rem;
+  font-weight: 700;
+  transition: all 0.14s ease;
+}
+
+.cuotas-preset-btn.is-active {
+  background: var(--cuotas);
+  border-color: var(--cuotas);
+  color: #ffffff;
+}
+
+.cuotas-custom-input {
+  width: 58px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-align: center;
+  outline: none;
+}
+
+.cuotas-custom-input:focus {
+  border-color: var(--cuotas);
+}
+
+.cuotas-mode-pills {
+  display: inline-flex;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-pill);
+  padding: 2px;
+  gap: 2px;
+}
+
+.cuotas-mode-pill {
+  height: 24px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  transition: all 0.14s ease;
+}
+
+.cuotas-mode-pill.is-active {
+  background: var(--cuotas-soft);
+  color: var(--cuotas);
+}
+
+.cuotas-preview-line {
+  font-size: 0.77rem;
+  font-weight: 650;
+  color: var(--cuotas);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.cuotas-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--cuotas-soft);
+  color: var(--cuotas);
+  font-size: 0.69rem;
+  font-weight: 750;
+}
+
+.cuotas-tracker {
+  margin-top: 2px;
+  padding-top: 9px;
+  border-top: 1px dashed var(--border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cuotas-tracker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+.cuotas-progress-track {
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--bg-surface-subtle);
+  overflow: hidden;
+}
+
+.cuotas-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--cuotas);
+  transition: width 0.2s var(--ease-out);
+}
+
+.cuotas-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cuota-chip {
+  min-width: 44px;
+  height: 31px;
+  padding: 0 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-medium);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 0.77rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  transition: transform 0.1s ease, background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.cuota-chip:active {
+  transform: scale(0.94);
+}
+
+.cuota-chip.is-paid {
+  background: var(--cuotas);
+  border-color: var(--cuotas);
+  color: #ffffff;
+}
+
+
 
 

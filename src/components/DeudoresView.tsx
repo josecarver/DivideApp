@@ -5,6 +5,7 @@ import {
   Check,
   CheckCircle2,
   ChevronRight,
+  CreditCard,
   History,
   Landmark,
   Pencil,
@@ -20,6 +21,14 @@ import {
 import { createId, normalizeName, storageService } from '../services/storage'
 import type { BankDetails, DebtorEntry } from '../types/models'
 import { formatCLP, formatCLPNumber, parseCLP } from '../utils/currency'
+import {
+  computeInstallmentsPaidAmount,
+  getInstallmentAmount,
+  getPaidInstallments,
+  isInstallmentDebt,
+  splitPendingTotals,
+  toggleInstallmentOnEntry,
+} from '../utils/installments'
 import {
   buildBankDetailsWhatsAppMessage,
   buildDebtorReminderMessage,
@@ -46,6 +55,8 @@ interface PersonGroup {
   colorIndex: number
   debts: DebtorEntry[]
   totalPending: number
+  regularPending: number
+  installmentsPending: number
   latestCreatedAt: number
 }
 
@@ -117,6 +128,11 @@ export function DeudoresView({
   const [formAmount, setFormAmount] = useState(0)
   const [formReason, setFormReason] = useState('')
   const [formNote, setFormNote] = useState('')
+  const [formIsInstallments, setFormIsInstallments] = useState(false)
+  const [formInstallmentsCount, setFormInstallmentsCount] = useState(3)
+  const [formInstallmentInputMode, setFormInstallmentInputMode] = useState<'total' | 'per_cuota'>(
+    'total'
+  )
   const [formError, setFormError] = useState<string | null>(null)
   const [disambiguation, setDisambiguation] = useState<DisambiguationCandidate[] | null>(null)
 
@@ -129,6 +145,7 @@ export function DeudoresView({
   const [editDebtReason, setEditDebtReason] = useState('')
   const [editDebtAmount, setEditDebtAmount] = useState(0)
   const [editDebtNote, setEditDebtNote] = useState('')
+  const [editDebtInstallments, setEditDebtInstallments] = useState(0)
   const [feedbackToast, setFeedbackToast] = useState<string | null>(null)
   const [toastVisible, setToastVisible] = useState(false)
   const toastHideTimerRef = useRef<number | null>(null)
@@ -206,10 +223,10 @@ export function DeudoresView({
     [debtors]
   )
 
-  const totalPendingAll = useMemo(
-    () => pendingEntries.reduce((acc, d) => acc + Math.max(0, d.amount - d.paidAmount), 0),
-    [pendingEntries]
-  )
+  const {
+    regularTotal: totalPendingRegular,
+    installmentsTotal: totalPendingInstallments,
+  } = useMemo(() => splitPendingTotals(pendingEntries), [pendingEntries])
 
   const pendingPeopleCount = useMemo(
     () => new Set(pendingEntries.map((d) => d.personKey)).size,
@@ -235,6 +252,7 @@ export function DeudoresView({
     const map = new Map<string, PersonGroup>()
     for (const entry of matchingEntries) {
       const rem = Math.max(0, entry.amount - entry.paidAmount)
+      const isCuotas = isInstallmentDebt(entry)
       const existing = map.get(entry.personKey)
       if (!existing) {
         map.set(entry.personKey, {
@@ -243,11 +261,18 @@ export function DeudoresView({
           colorIndex: entry.colorIndex,
           debts: [entry],
           totalPending: rem,
+          regularPending: isCuotas ? 0 : rem,
+          installmentsPending: isCuotas ? rem : 0,
           latestCreatedAt: entry.createdAt,
         })
       } else {
         existing.debts.push(entry)
         existing.totalPending += rem
+        if (isCuotas) {
+          existing.installmentsPending += rem
+        } else {
+          existing.regularPending += rem
+        }
         existing.latestCreatedAt = Math.max(existing.latestCreatedAt, entry.createdAt)
       }
     }
@@ -283,12 +308,16 @@ export function DeudoresView({
       .sort((a, b) => b.createdAt - a.createdAt)
     if (personDebts.length === 0) return null
 
+    const { regularTotal, installmentsTotal } = splitPendingTotals(personDebts)
+
     return {
       personKey: selectedPersonKey,
       personName: personDebts[0].personName,
       colorIndex: personDebts[0].colorIndex,
       debts: personDebts,
-      totalPending: personDebts.reduce((acc, d) => acc + Math.max(0, d.amount - d.paidAmount), 0),
+      totalPending: regularTotal + installmentsTotal,
+      regularPending: regularTotal,
+      installmentsPending: installmentsTotal,
       latestCreatedAt: personDebts[0].createdAt,
     }
   }, [selectedPersonKey, pendingEntries])
@@ -307,11 +336,22 @@ export function DeudoresView({
     setFormAmount(0)
     setFormReason('')
     setFormNote('')
+    setFormIsInstallments(false)
+    setFormInstallmentsCount(3)
+    setFormInstallmentInputMode('total')
     setFormError(null)
     setDisambiguation(null)
   }
 
   function commitManualDebt(targetKey: string, targetName: string, targetColorIndex: number) {
+    const safeCuotas = formIsInstallments
+      ? Math.max(2, Math.min(48, Math.round(formInstallmentsCount || 2)))
+      : 0
+    const finalAmount =
+      safeCuotas >= 2 && formInstallmentInputMode === 'per_cuota'
+        ? formAmount * safeCuotas
+        : formAmount
+
     const newEntry: DebtorEntry = {
       id: createId('debtor'),
       personKey: targetKey,
@@ -319,11 +359,13 @@ export function DeudoresView({
       colorIndex: targetColorIndex,
       source: 'manual',
       eventName: formReason.trim() || 'Préstamo / pago',
-      amount: formAmount,
+      amount: finalAmount,
       paidAmount: 0,
       status: 'pending',
       itemsSummary: [],
       note: formNote.trim() || undefined,
+      installmentsTotal: safeCuotas >= 2 ? safeCuotas : undefined,
+      installmentsPaid: safeCuotas >= 2 ? [] : undefined,
       dateISO: new Date().toISOString(),
       createdAt: Date.now(),
     }
@@ -332,7 +374,11 @@ export function DeudoresView({
     resetAddForm()
     setShowAddForm(false)
     setPanelTab('pending')
-    showToast(`Agregado a ${newEntry.personName} · ${formatCLP(newEntry.amount)}`)
+    showToast(
+      safeCuotas >= 2
+        ? `Agregado en ${safeCuotas} cuotas · ${formatCLP(newEntry.amount)}`
+        : `Agregado a ${newEntry.personName} · ${formatCLP(newEntry.amount)}`
+    )
   }
 
   function findSimilarProfiles(rawName: string): DisambiguationCandidate[] {
@@ -373,6 +419,10 @@ export function DeudoresView({
       setFormError('Ingresa el motivo (ej: Préstamo, Entradas, Uber…).')
       return
     }
+    if (formIsInstallments && (formInstallmentsCount < 2 || formInstallmentsCount > 48)) {
+      setFormError('Ingresa una cantidad de cuotas entre 2 y 48.')
+      return
+    }
 
     if (selectedExistingKey) {
       const profile = allProfiles.find((p) => p.personKey === selectedExistingKey)
@@ -405,6 +455,9 @@ export function DeudoresView({
             paidAmount: entry.amount,
             status: 'paid' as const,
             paidAtISO: nowISO,
+            installmentsPaid: isInstallmentDebt(entry)
+              ? Array.from({ length: entry.installmentsTotal! }, (_, i) => i + 1)
+              : entry.installmentsPaid,
           }
         : entry
     )
@@ -421,6 +474,31 @@ export function DeudoresView({
     }
 
     showToast(ids.length === 1 ? 'Pagada · movida al historial' : `${ids.length} deudas pagadas`)
+  }
+
+  function handleToggleInstallment(entry: DebtorEntry, cuotaIndex: number) {
+    const { updated, isNowFullyPaid, wasMarkedPaid } = toggleInstallmentOnEntry(entry, cuotaIndex)
+    const next = debtors.map((d) => (d.id === entry.id ? updated : d))
+    onDebtorsChange(next)
+
+    if (isNowFullyPaid && selectedPersonKey) {
+      const stillPending = next.some(
+        (d) => d.personKey === selectedPersonKey && d.status !== 'paid' && d.amount - d.paidAmount > 0
+      )
+      if (!stillPending) {
+        onSelectPersonKey(null, 'silentPop')
+      }
+    }
+
+    const total = updated.installmentsTotal ?? 0
+    const paidCount = getPaidInstallments(updated).length
+    showToast(
+      isNowFullyPaid
+        ? '¡Todas las cuotas pagadas! Movida al historial'
+        : wasMarkedPaid
+          ? `Cuota ${cuotaIndex} pagada (${paidCount}/${total})`
+          : `Cuota ${cuotaIndex} desmarcada`
+    )
   }
 
   function handleSavePartialPayment(entry: DebtorEntry) {
@@ -461,6 +539,7 @@ export function DeudoresView({
             paidAmount: 0,
             status: 'pending' as const,
             paidAtISO: undefined,
+            installmentsPaid: isInstallmentDebt(entry) ? [] : entry.installmentsPaid,
           }
         : entry
     )
@@ -488,6 +567,9 @@ export function DeudoresView({
     setFormAmount(0)
     setFormReason('')
     setFormNote('')
+    setFormIsInstallments(false)
+    setFormInstallmentsCount(3)
+    setFormInstallmentInputMode('total')
     setFormError(null)
     setDisambiguation(null)
   }
@@ -529,14 +611,30 @@ export function DeudoresView({
     setEditDebtReason(debt.eventName)
     setEditDebtAmount(debt.amount)
     setEditDebtNote(debt.note ?? '')
+    setEditDebtInstallments(isInstallmentDebt(debt) ? debt.installmentsTotal! : 0)
   }
 
   function handleSaveDebtEdit(debt: DebtorEntry) {
     const cleanReason = editDebtReason.trim()
     if (!cleanReason || editDebtAmount <= 0) return
-    const nextPaid = Math.min(debt.paidAmount, editDebtAmount)
-    const isNowPaid = nextPaid >= editDebtAmount
     const nowISO = new Date().toISOString()
+    const nextCuotasTotal =
+      editDebtInstallments >= 2 ? Math.min(48, Math.round(editDebtInstallments)) : undefined
+
+    let nextPaidList: number[] | undefined
+    let nextPaid: number
+    if (nextCuotasTotal) {
+      const prevPaidList = getPaidInstallments(debt).filter((i) => i <= nextCuotasTotal)
+      nextPaidList = prevPaidList
+      nextPaid =
+        prevPaidList.length >= nextCuotasTotal
+          ? editDebtAmount
+          : computeInstallmentsPaidAmount(editDebtAmount, nextCuotasTotal, prevPaidList)
+    } else {
+      nextPaid = Math.min(debt.paidAmount, editDebtAmount)
+    }
+
+    const isNowPaid = nextPaid >= editDebtAmount
 
     const next = debtors.map((d) =>
       d.id === debt.id
@@ -545,6 +643,8 @@ export function DeudoresView({
             eventName: cleanReason,
             amount: editDebtAmount,
             paidAmount: nextPaid,
+            installmentsTotal: nextCuotasTotal,
+            installmentsPaid: nextPaidList,
             status: isNowPaid
               ? ('paid' as const)
               : nextPaid > 0
@@ -687,9 +787,16 @@ export function DeudoresView({
               )}
             </div>
             {!editingPersonName && (
-              <span className="hero-total-amount tabular" style={{ fontSize: '1.48rem' }}>
-                {formatCLP(activePersonGroup.totalPending)}
-              </span>
+              <div className="cuotas-amount-col">
+                <span className="hero-total-amount tabular" style={{ fontSize: '1.48rem' }}>
+                  {formatCLP(activePersonGroup.regularPending)}
+                </span>
+                {activePersonGroup.installmentsPending > 0 && (
+                  <span className="person-cuotas-sub tabular">
+                    En cuotas: {formatCLP(activePersonGroup.installmentsPending)}
+                  </span>
+                )}
+              </div>
             )}
           </div>
 
@@ -717,12 +824,16 @@ export function DeudoresView({
           </div>
         </section>
 
-        {/* Simplified Debt List: Name + Amount + [Check] [Abono] [Edit] [Trash] */}
+        {/* Simplified Debt List: Name + Amount + [Check] [Abono] [Edit] [Trash] + Clickable Cuotas */}
         <div className="debtor-cards-list">
           {activePersonGroup.debts.map((debt) => {
             const remaining = Math.max(0, debt.amount - debt.paidAmount)
             const isPartialOpen = partialDebtId === debt.id
             const isEditOpen = editingDebtId === debt.id
+            const isCuotas = isInstallmentDebt(debt)
+            const cuotasTotal = isCuotas ? debt.installmentsTotal! : 0
+            const paidCuotas = isCuotas ? getPaidInstallments(debt) : []
+            const perCuotaAmount = isCuotas ? getInstallmentAmount(debt.amount, cuotasTotal, cuotasTotal) : 0
             const splitOriginLabel =
               debt.source === 'boleta' ? 'Boleta' : debt.source === 'evento' ? 'Evento' : null
 
@@ -732,6 +843,12 @@ export function DeudoresView({
                   <div className="simple-debt-info">
                     <div className="simple-debt-title">{debt.eventName}</div>
                     <div className="simple-debt-meta">
+                      {isCuotas && (
+                        <span className="cuotas-badge tabular">
+                          <CreditCard size={10} />
+                          {paidCuotas.length}/{cuotasTotal} cuotas
+                        </span>
+                      )}
                       {splitOriginLabel && (
                         <>
                           <span>{splitOriginLabel}</span>
@@ -739,7 +856,7 @@ export function DeudoresView({
                         </>
                       )}
                       <span>{formatDateBadge(debt.dateISO)}</span>
-                      {debt.paidAmount > 0 && (
+                      {!isCuotas && debt.paidAmount > 0 && (
                         <>
                           <span>·</span>
                           <span className="tabular">Abono {formatCLP(debt.paidAmount)}</span>
@@ -748,7 +865,12 @@ export function DeudoresView({
                     </div>
                   </div>
 
-                  <span className="simple-debt-amount tabular">{formatCLP(remaining)}</span>
+                  <span
+                    className="simple-debt-amount tabular"
+                    style={isCuotas ? { color: 'var(--cuotas)' } : undefined}
+                  >
+                    {formatCLP(remaining)}
+                  </span>
 
                   <div className="simple-debt-actions">
                     <button
@@ -760,22 +882,24 @@ export function DeudoresView({
                     >
                       <Check size={15} strokeWidth={2.6} />
                     </button>
-                    <button
-                      type="button"
-                      className={`debt-abono-btn ${isPartialOpen ? 'is-active' : ''}`}
-                      onClick={() => {
-                        setEditingDebtId(null)
-                        if (isPartialOpen) {
-                          setPartialDebtId(null)
-                          setPartialAmount(0)
-                        } else {
-                          setPartialDebtId(debt.id)
-                          setPartialAmount(0)
-                        }
-                      }}
-                    >
-                      Abono
-                    </button>
+                    {!isCuotas && (
+                      <button
+                        type="button"
+                        className={`debt-abono-btn ${isPartialOpen ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setEditingDebtId(null)
+                          if (isPartialOpen) {
+                            setPartialDebtId(null)
+                            setPartialAmount(0)
+                          } else {
+                            setPartialDebtId(debt.id)
+                            setPartialAmount(0)
+                          }
+                        }}
+                      >
+                        Abono
+                      </button>
+                    )}
                     <button
                       type="button"
                       className={`debt-icon-btn ${isEditOpen ? 'is-active' : ''}`}
@@ -798,6 +922,49 @@ export function DeudoresView({
                 </div>
 
                 {!isEditOpen && debt.note && <p className="simple-debt-note">{debt.note}</p>}
+
+                {/* Interactive clickable cuotas tracker */}
+                {!isEditOpen && isCuotas && (
+                  <div className="cuotas-tracker" aria-label={`Cuotas de ${debt.eventName}`}>
+                    <div className="cuotas-tracker-head tabular">
+                      <span>
+                        Toca cada cuota pagada · {formatCLP(perCuotaAmount)} c/u
+                      </span>
+                      <span style={{ color: 'var(--cuotas)', fontWeight: 700 }}>
+                        {paidCuotas.length}/{cuotasTotal}
+                      </span>
+                    </div>
+                    <div className="cuotas-progress-track" aria-hidden="true">
+                      <div
+                        className="cuotas-progress-fill"
+                        style={{ width: `${Math.round((paidCuotas.length / cuotasTotal) * 100)}%` }}
+                      />
+                    </div>
+                    <div className="cuotas-grid">
+                      {Array.from({ length: cuotasTotal }, (_, idx) => {
+                        const cuotaNum = idx + 1
+                        const isPaid = paidCuotas.includes(cuotaNum)
+                        const cuotaAmt = getInstallmentAmount(debt.amount, cuotasTotal, cuotaNum)
+                        return (
+                          <button
+                            key={cuotaNum}
+                            type="button"
+                            className={`cuota-chip tabular ${isPaid ? 'is-paid' : ''}`}
+                            onClick={() => handleToggleInstallment(debt, cuotaNum)}
+                            aria-pressed={isPaid}
+                            aria-label={`Cuota ${cuotaNum} de ${cuotasTotal} (${formatCLP(cuotaAmt)})${
+                              isPaid ? ', pagada' : ', pendiente'
+                            }`}
+                            title={`Cuota ${cuotaNum} · ${formatCLP(cuotaAmt)}`}
+                          >
+                            {isPaid && <Check size={12} strokeWidth={3} />}
+                            <span>{cuotaNum}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {isEditOpen && (
                   <form
@@ -830,6 +997,26 @@ export function DeudoresView({
                         />
                       </div>
                     </div>
+                    {debt.source === 'manual' && (
+                      <div className="cuotas-config-row">
+                        <span className="expense-sub-label" style={{ margin: 0 }}>
+                          Cuotas (0 = sin cuotas)
+                        </span>
+                        <input
+                          type="number"
+                          inputMode="numeric"
+                          min={0}
+                          max={48}
+                          className="cuotas-custom-input tabular"
+                          value={editDebtInstallments}
+                          onChange={(e) => {
+                            const v = parseInt(e.target.value, 10)
+                            setEditDebtInstallments(Number.isNaN(v) ? 0 : Math.max(0, Math.min(48, v)))
+                          }}
+                          aria-label="Cantidad de cuotas"
+                        />
+                      </div>
+                    )}
                     <input
                       type="text"
                       className="item-input"
@@ -858,7 +1045,7 @@ export function DeudoresView({
                   </form>
                 )}
 
-                {isPartialOpen && (
+                {!isCuotas && isPartialOpen && (
                   <form
                     className="partial-pay-box"
                     onSubmit={(e) => {
@@ -915,6 +1102,14 @@ export function DeudoresView({
   // ========================================================================
   // MAIN PANEL (Summary + Add Drawer + Compact Tabs + Unified Search/Filter)
   // ========================================================================
+  const previewCuotasCount = Math.max(2, Math.min(48, Math.round(formInstallmentsCount || 2)))
+  const previewTotalCuotasAmount =
+    formInstallmentInputMode === 'per_cuota' ? formAmount * previewCuotasCount : formAmount
+  const previewPerCuotaAmount =
+    formInstallmentInputMode === 'per_cuota'
+      ? formAmount
+      : getInstallmentAmount(formAmount, previewCuotasCount, previewCuotasCount)
+
   return (
     <>
       <div className="page-intro">
@@ -933,11 +1128,11 @@ export function DeudoresView({
         </button>
       </div>
 
-      {/* Total Por Cobrar Hero */}
+      {/* Total Por Cobrar Hero (excludes cuotas, showing cuotas separately underneath) */}
       <section className="hero-summary">
         <span className="hero-event-tag">Por cobrar</span>
         <div className="hero-total-row">
-          <span className="hero-total-amount tabular">{formatCLP(totalPendingAll)}</span>
+          <span className="hero-total-amount tabular">{formatCLP(totalPendingRegular)}</span>
           <span className="hero-mode-label tabular">
             {pendingEntries.length === 0
               ? 'Al día'
@@ -946,6 +1141,12 @@ export function DeudoresView({
                 } ${pendingEntries.length === 1 ? 'deuda' : 'deudas'}`}
           </span>
         </div>
+        {totalPendingInstallments > 0 && (
+          <div className="hero-cuotas-sub tabular" aria-label="Total pendiente en cuotas">
+            <CreditCard size={13} />
+            <span>En cuotas: {formatCLP(totalPendingInstallments)}</span>
+          </div>
+        )}
       </section>
 
       {/* Expandable "Nueva deuda o deudor" CTA & compact close inside drawer */}
@@ -1070,7 +1271,9 @@ export function DeudoresView({
 
               <div>
                 <label htmlFor="debtor-amount-input" className="expense-sub-label">
-                  Monto (CLP)
+                  {formIsInstallments && formInstallmentInputMode === 'per_cuota'
+                    ? 'Valor cuota (CLP)'
+                    : 'Monto (CLP)'}
                 </label>
                 <div className="price-input-wrap">
                   <span className="price-prefix">$</span>
@@ -1089,6 +1292,101 @@ export function DeudoresView({
                 </div>
               </div>
             </div>
+
+            {/* Compra o préstamo en cuotas toggle */}
+            <button
+              id="debtor-cuotas-toggle"
+              type="button"
+              role="switch"
+              aria-checked={formIsInstallments}
+              className={`cuotas-toggle-row ${formIsInstallments ? 'is-on' : ''}`}
+              onClick={() => {
+                setFormIsInstallments((prev) => !prev)
+                if (formError) setFormError(null)
+              }}
+            >
+              <span className="cuotas-toggle-left">
+                <CreditCard size={15} />
+                <span>Compra o préstamo en cuotas</span>
+              </span>
+              <span className={`cuotas-switch ${formIsInstallments ? 'is-on' : ''}`}>
+                <span className="cuotas-switch-thumb" />
+              </span>
+            </button>
+
+            {formIsInstallments && (
+              <div className="cuotas-config-box">
+                <div className="cuotas-config-row">
+                  <span className="expense-sub-label" style={{ margin: 0 }}>
+                    N° de cuotas
+                  </span>
+                  <div className="cuotas-presets">
+                    {[2, 3, 6, 12].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        className={`cuotas-preset-btn tabular ${
+                          formInstallmentsCount === n ? 'is-active' : ''
+                        }`}
+                        onClick={() => setFormInstallmentsCount(n)}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                    <input
+                      id="debtor-cuotas-count-input"
+                      type="number"
+                      inputMode="numeric"
+                      min={2}
+                      max={48}
+                      className="cuotas-custom-input tabular"
+                      value={formInstallmentsCount || ''}
+                      onChange={(e) => {
+                        const v = parseInt(e.target.value, 10)
+                        setFormInstallmentsCount(Number.isNaN(v) ? 0 : Math.min(48, Math.max(0, v)))
+                        if (formError) setFormError(null)
+                      }}
+                      aria-label="Número de cuotas personalizado"
+                    />
+                  </div>
+                </div>
+
+                <div className="cuotas-config-row">
+                  <span className="expense-sub-label" style={{ margin: 0 }}>
+                    Monto ingresado es
+                  </span>
+                  <div className="cuotas-mode-pills">
+                    <button
+                      type="button"
+                      className={`cuotas-mode-pill ${
+                        formInstallmentInputMode === 'total' ? 'is-active' : ''
+                      }`}
+                      onClick={() => setFormInstallmentInputMode('total')}
+                    >
+                      Total
+                    </button>
+                    <button
+                      type="button"
+                      className={`cuotas-mode-pill ${
+                        formInstallmentInputMode === 'per_cuota' ? 'is-active' : ''
+                      }`}
+                      onClick={() => setFormInstallmentInputMode('per_cuota')}
+                    >
+                      Por cuota
+                    </button>
+                  </div>
+                </div>
+
+                {formAmount > 0 && (
+                  <div className="cuotas-preview-line tabular">
+                    <span>
+                      {previewCuotasCount} cuotas de {formatCLP(previewPerCuotaAmount)} c/u
+                    </span>
+                    <span>Total {formatCLP(previewTotalCuotasAmount)}</span>
+                  </div>
+                )}
+              </div>
+            )}
 
             <div>
               <label htmlFor="debtor-note-input" className="expense-sub-label">
@@ -1346,9 +1644,30 @@ export function DeudoresView({
                     </div>
                   </div>
                   <div className="debtor-card-right">
-                    <span className="person-share-amount tabular">
-                      {formatCLP(group.totalPending)}
-                    </span>
+                    <div className="cuotas-amount-col">
+                      {group.regularPending > 0 ? (
+                        <>
+                          <span className="person-share-amount tabular">
+                            {formatCLP(group.regularPending)}
+                          </span>
+                          {group.installmentsPending > 0 && (
+                            <span className="person-cuotas-sub tabular">
+                              + {formatCLP(group.installmentsPending)} cuotas
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <span
+                            className="person-share-amount tabular"
+                            style={{ color: 'var(--cuotas)' }}
+                          >
+                            {formatCLP(group.installmentsPending)}
+                          </span>
+                          <span className="person-cuotas-sub">en cuotas</span>
+                        </>
+                      )}
+                    </div>
                     <ChevronRight size={17} className="debtor-chevron" />
                   </div>
                 </button>
@@ -1384,7 +1703,9 @@ export function DeudoresView({
                         {entry.personName}
                       </div>
                       <div className="assign-item-sub">
-                        {entry.eventName} · Pagado {formatDateBadge(entry.paidAtISO ?? entry.dateISO)}
+                        {entry.eventName}
+                        {isInstallmentDebt(entry) ? ` · ${entry.installmentsTotal} cuotas` : ''} ·
+                        Pagado {formatDateBadge(entry.paidAtISO ?? entry.dateISO)}
                       </div>
                     </div>
                   </div>

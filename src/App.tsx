@@ -10,7 +10,7 @@ import { storageService } from './services/storage'
 import type { DebtorEntry, MyDebtEntry, SavedSplit, TabId, ThemeMode } from './types/models'
 import { isEventActive, mergeBoletaIntoEvent } from './utils/eventMerge'
 
-const APP_VERSION = '1.7'
+const APP_VERSION = '1.8'
 
 export type PersonSelectionMode = 'push' | 'back' | 'silentPop' | 'replace'
 

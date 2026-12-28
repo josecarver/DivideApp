@@ -142,6 +142,10 @@ export interface DebtorEntry {
   paidAtISO?: string
   createdAt: number
   note?: string
+  /** Optional installment plan ("compra o préstamo en cuotas", >= 2) */
+  installmentsTotal?: number
+  /** 1-based indices of installments already marked as paid */
+  installmentsPaid?: number[]
 }
 
 export interface MyDebtEntry {

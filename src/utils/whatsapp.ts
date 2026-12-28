@@ -1,5 +1,11 @@
 import type { BankDetails, DebtorEntry, MyDebtEntry, SavedSplit } from '../types/models'
 import { formatCLP } from './currency'
+import {
+  getInstallmentAmount,
+  getPaidInstallments,
+  isInstallmentDebt,
+  splitPendingTotals,
+} from './installments'
 
 function formatShortDate(dateISO: string): string {
   try {
@@ -24,7 +30,7 @@ export function buildDebtorReminderMessage(params: {
 }): string {
   const { personName, debts, bankDetails } = params
   const pendingDebts = debts.filter((d) => d.status !== 'paid' && d.amount - d.paidAmount > 0)
-  const totalOwed = pendingDebts.reduce((acc, d) => acc + Math.max(0, d.amount - d.paidAmount), 0)
+  const { regularTotal, installmentsTotal } = splitPendingTotals(pendingDebts)
   const firstName = personName.trim().split(/\s+/)[0] || personName
 
   const lines: string[] = []
@@ -41,7 +47,12 @@ export function buildDebtorReminderMessage(params: {
     const dateStr = formatShortDate(debt.dateISO)
     const dateTag = dateStr ? ` (${dateStr})` : ''
     lines.push(`• *${debt.eventName}*${dateTag}: *${formatCLP(remaining)}*`)
-    if (debt.paidAmount > 0) {
+    if (isInstallmentDebt(debt)) {
+      const totalC = debt.installmentsTotal!
+      const paidC = getPaidInstallments(debt).length
+      const perCuota = getInstallmentAmount(debt.amount, totalC, totalC)
+      lines.push(`  _(${paidC}/${totalC} cuotas pagadas · ${formatCLP(perCuota)} c/u)_`)
+    } else if (debt.paidAmount > 0) {
       lines.push(`  _(original ${formatCLP(debt.amount)}, abonado ${formatCLP(debt.paidAmount)})_`)
     }
     if (debt.itemsSummary.length > 0) {
@@ -54,7 +65,12 @@ export function buildDebtorReminderMessage(params: {
 
   lines.push('')
   lines.push('──────────────')
-  lines.push(`*Total pendiente: ${formatCLP(totalOwed)}*`)
+  if (regularTotal > 0 || installmentsTotal === 0) {
+    lines.push(`*Total pendiente: ${formatCLP(regularTotal)}*`)
+  }
+  if (installmentsTotal > 0) {
+    lines.push(`*En cuotas: ${formatCLP(installmentsTotal)}*`)
+  }
 
   const hasBank =
     bankDetails &&
