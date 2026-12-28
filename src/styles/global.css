@@ -2417,13 +2417,78 @@ button:disabled {
   95% { transform: scaleY(0.12); }
 }
 
+.cow-happy-bounce {
+  transform-origin: 50px 80px;
+  animation: cowHappyBounce 2.2s ease-in-out infinite;
+}
+
+.cow-arm-left {
+  transform-origin: 35px 64px;
+  animation: cowArmLeft 1.6s ease-in-out infinite;
+}
+
+.cow-arm-right {
+  transform-origin: 65px 64px;
+  animation: cowArmRight 1.6s ease-in-out infinite 0.2s;
+}
+
+.cow-rain {
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.cow-rain-1 { animation: billRainA 2.8s linear infinite 0s; }
+.cow-rain-2 { animation: billRainB 3.1s linear infinite 0.55s; }
+.cow-rain-3 { animation: billRainA 2.6s linear infinite 1.2s; }
+.cow-rain-4 { animation: billRainB 3.0s linear infinite 1.85s; }
+.cow-rain-5 { animation: billRainB 2.5s linear infinite 0.9s; }
+.cow-rain-6 { animation: billRainA 2.9s linear infinite 2.1s; }
+
+@keyframes cowHappyBounce {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
+}
+
+@keyframes cowArmLeft {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(-10deg); }
+}
+
+@keyframes cowArmRight {
+  0%, 100% { transform: rotate(0deg); }
+  50% { transform: rotate(10deg); }
+}
+
+@keyframes billRainA {
+  0% { transform: translate(0px, -22px) rotate(-10deg); opacity: 0; }
+  14% { opacity: 0.95; }
+  50% { transform: translate(4px, 44px) rotate(12deg); opacity: 0.95; }
+  86% { opacity: 0.9; }
+  100% { transform: translate(-2px, 104px) rotate(-8deg); opacity: 0; }
+}
+
+@keyframes billRainB {
+  0% { transform: translate(0px, -22px) rotate(12deg); opacity: 0; }
+  14% { opacity: 0.95; }
+  50% { transform: translate(-4px, 46px) rotate(-12deg); opacity: 0.95; }
+  86% { opacity: 0.9; }
+  100% { transform: translate(3px, 104px) rotate(10deg); opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .cow-bill,
   .cow-card,
   .cow-ear-left,
   .cow-ear-right,
-  .cow-eyes {
+  .cow-eyes,
+  .cow-happy-bounce,
+  .cow-arm-left,
+  .cow-arm-right,
+  .cow-rain {
     animation: none;
+  }
+  .cow-rain {
+    opacity: 0.85;
   }
 }
 

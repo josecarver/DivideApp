@@ -1549,7 +1549,7 @@ export function MisDeudasView({ myDebts, onMyDebtsChange }: MisDeudasViewProps) 
       {panelTab === 'pending' ? (
         filteredGroups.length === 0 ? (
           <section className="card empty-state">
-            <CowMascot size={62} />
+            <CowMascot size={72} variant="rain" />
             <h2 className="empty-title">
               {pendingEntries.length === 0
                 ? 'No le debes plata a nadie'
@@ -1614,7 +1614,7 @@ export function MisDeudasView({ myDebts, onMyDebtsChange }: MisDeudasViewProps) 
         /* LIST: HISTORIAL (Paid debts) */
         filteredHistory.length === 0 ? (
           <section className="card empty-state">
-            <CowMascot size={62} />
+            <CowMascot size={72} variant="rain" />
             <h2 className="empty-title">
               {paidEntries.length === 0 ? 'Historial vacío' : 'Sin resultados en historial'}
             </h2>

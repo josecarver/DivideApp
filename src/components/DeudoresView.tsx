@@ -1290,7 +1290,7 @@ export function DeudoresView({ debtors, onDebtorsChange }: DeudoresViewProps) {
       {panelTab === 'pending' ? (
         filteredGroups.length === 0 ? (
           <section className="card empty-state">
-            <CowMascot size={62} />
+            <CowMascot size={72} variant="rain" />
             <h2 className="empty-title">
               {pendingEntries.length === 0
                 ? 'Nadie te debe plata por ahora'
@@ -1348,7 +1348,7 @@ export function DeudoresView({ debtors, onDebtorsChange }: DeudoresViewProps) {
         /* LIST: HISTORIAL (Paid debts) */
         filteredHistory.length === 0 ? (
           <section className="card empty-state">
-            <CowMascot size={62} />
+            <CowMascot size={72} variant="rain" />
             <h2 className="empty-title">
               {paidEntries.length === 0 ? 'Historial vacío' : 'Sin resultados en historial'}
             </h2>
