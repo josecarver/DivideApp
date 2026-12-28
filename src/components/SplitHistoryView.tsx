@@ -15,14 +15,22 @@ import { normalizeName } from '../services/storage'
 import type { SavedSplit } from '../types/models'
 import { formatCLP } from '../utils/currency'
 import { buildWhatsAppSummary, openWhatsAppShare } from '../utils/whatsapp'
+import { AddBoletaToEventModal } from './AddBoletaToEventModal'
 import { CowMascot } from './CowMascot'
 
 interface SplitHistoryViewProps {
   splits: SavedSplit[]
+  activeEvents: SavedSplit[]
+  closedEventsCount: number
   initialSelectedId?: string | null
   onBack: () => void
   onEditSplit: (split: SavedSplit) => void
   onDeleteSplit: (splitId: string) => void
+  onMergeBoletaToEvent: (params: {
+    boleta: SavedSplit
+    targetEventId?: string | null
+    newEventName?: string
+  }) => SavedSplit
 }
 
 function getInitials(name: string): string {
@@ -46,14 +54,18 @@ function formatDateBadge(dateISO?: string): string {
 
 export function SplitHistoryView({
   splits,
+  activeEvents,
+  closedEventsCount,
   initialSelectedId = null,
   onBack,
   onEditSplit,
   onDeleteSplit,
+  onMergeBoletaToEvent,
 }: SplitHistoryViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId)
   const [searchQuery, setSearchQuery] = useState('')
   const [showSearch, setShowSearch] = useState(false)
+  const [showAddToEventModal, setShowAddToEventModal] = useState(false)
 
   useEffect(() => {
     if (initialSelectedId) {
@@ -62,6 +74,7 @@ export function SplitHistoryView({
   }, [initialSelectedId])
 
   useEffect(() => {
+    setShowAddToEventModal(false)
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
   }, [selectedId])
 
@@ -170,7 +183,47 @@ export function SplitHistoryView({
               <Trash2 size={14} />
             </button>
           </div>
+
+          {!isEvento && (
+            <button
+              id="history-add-to-event-btn"
+              type="button"
+              className="merge-event-btn is-compact"
+              style={{ marginTop: 8 }}
+              onClick={() => setShowAddToEventModal(true)}
+            >
+              <CalendarRange size={14} />
+              <span>Sumar a un evento</span>
+            </button>
+          )}
         </section>
+
+        {showAddToEventModal && !isEvento && (
+          <AddBoletaToEventModal
+            boletaName={selectedSplit.eventName}
+            boletaTotal={selectedSplit.grandTotal}
+            activeEvents={activeEvents}
+            closedEventsCount={closedEventsCount}
+            onClose={() => setShowAddToEventModal(false)}
+            onSelectEvent={(eventId) => {
+              const merged = onMergeBoletaToEvent({
+                boleta: selectedSplit,
+                targetEventId: eventId,
+              })
+              setShowAddToEventModal(false)
+              setSelectedId(merged.id)
+            }}
+            onCreateEvent={(newName) => {
+              const merged = onMergeBoletaToEvent({
+                boleta: selectedSplit,
+                targetEventId: null,
+                newEventName: newName,
+              })
+              setShowAddToEventModal(false)
+              setSelectedId(merged.id)
+            }}
+          />
+        )}
 
         {/* Per-person breakdown */}
         {selectedSplit.shares.map((share) => {

@@ -8,7 +8,7 @@ import { storageService } from './services/storage'
 import type { DebtorEntry, MyDebtEntry, SavedSplit, TabId, ThemeMode } from './types/models'
 import { isEventActive, mergeBoletaIntoEvent } from './utils/eventMerge'
 
-const APP_VERSION = '1.4'
+const APP_VERSION = '1.5'
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>('split')

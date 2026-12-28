@@ -2622,6 +2622,12 @@ button:disabled {
   transition: transform 0.1s ease, filter 0.14s ease;
 }
 
+.merge-event-btn.is-compact {
+  min-height: 34px;
+  font-size: 0.81rem;
+  gap: 6px;
+}
+
 .merge-event-btn:active {
   transform: scale(0.985);
 }
