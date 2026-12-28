@@ -730,12 +730,12 @@ export async function generateReceiptImage(
     bodyHeight += rowH
   }
 
-  // Title wrapping measurement
+  // Title wrapping measurement (matches exact y increments: 26 + 42 + 19 + 20 + 28 + title + 22 + 14 = 171)
   mctx.font = `800 18px ${SANS}`
   const wrappedTitle = wrapText(mctx, doc.title, innerW)
-  const headerHeight = 128 + wrappedTitle.length * 22
+  const headerHeight = 171 + wrappedTitle.length * 22
   const stampHeight = doc.isPaid ? 76 : 0
-  const footerHeight = 82
+  const footerHeight = 90
   const paperH = headerHeight + bodyHeight + stampHeight + footerHeight
   const canvasH = paperH + outerPadY * 2
 

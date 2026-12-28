@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaquita-app-v18'
+const CACHE_NAME = 'vaquita-app-v19'
 const APP_SHELL = [
   './',
   './index.html',
