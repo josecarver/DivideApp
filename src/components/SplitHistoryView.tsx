@@ -19,6 +19,7 @@ import { CowMascot } from './CowMascot'
 
 interface SplitHistoryViewProps {
   splits: SavedSplit[]
+  initialSelectedId?: string | null
   onBack: () => void
   onEditSplit: (split: SavedSplit) => void
   onDeleteSplit: (splitId: string) => void
@@ -45,13 +46,20 @@ function formatDateBadge(dateISO?: string): string {
 
 export function SplitHistoryView({
   splits,
+  initialSelectedId = null,
   onBack,
   onEditSplit,
   onDeleteSplit,
 }: SplitHistoryViewProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId)
   const [searchQuery, setSearchQuery] = useState('')
   const [showSearch, setShowSearch] = useState(false)
+
+  useEffect(() => {
+    if (initialSelectedId) {
+      setSelectedId(initialSelectedId)
+    }
+  }, [initialSelectedId])
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })

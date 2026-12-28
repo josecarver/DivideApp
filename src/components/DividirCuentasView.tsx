@@ -83,6 +83,9 @@ export function DividirCuentasView({
   const [splitKind, setSplitKind] = useState<SplitKind>('boleta')
   const [eventoInSetup, setEventoInSetup] = useState(true)
   const [editingEventoSplit, setEditingEventoSplit] = useState<SavedSplit | null>(null)
+  const [editingHistoryId, setEditingHistoryId] = useState<string | null>(null)
+  const [editingOriginalDateISO, setEditingOriginalDateISO] = useState<string | null>(null)
+  const [historyReturnId, setHistoryReturnId] = useState<string | null>(null)
   const [step, setStep] = useState<FlowStep>('setup')
   const [splitId, setSplitId] = useState<string>(() => createId('split'))
   const [eventName, setEventName] = useState('')
@@ -485,25 +488,16 @@ export function DividirCuentasView({
     setStep(splitMode === 'equal' ? 'setup' : 'assign')
   }
 
-  function handleConfirmReady() {
-    if (!isPaidBalanced) {
-      setValidationError(
-        paidDifference > 0
-          ? `Faltan ${formatCLP(paidDifference)} por asignar entre quienes pagaron la cuenta.`
-          : `Los pagos ingresados superan el total de la boleta por ${formatCLP(Math.abs(paidDifference))}.`
-      )
-      return
-    }
-
+  function buildFinalizedBoleta(): SavedSplit {
     const singlePayerId =
       effectivePayerIds.length === 1 && effectivePayerIds[0] !== EXTERNAL_PAYER_ID
         ? effectivePayerIds[0]
         : null
 
-    const finalized: SavedSplit = {
+    return {
       id: splitId,
       eventName: eventName.trim(),
-      dateISO: new Date().toISOString(),
+      dateISO: editingOriginalDateISO ?? new Date().toISOString(),
       mode: splitMode,
       people,
       items: validItems,
@@ -521,15 +515,9 @@ export function DividirCuentasView({
       shares: settlement.enrichedShares,
       createdAt: Date.now(),
     }
-
-    onSplitConfirmed(finalized)
-    setFinalizedSplit(finalized)
-    setCopied(false)
-    setValidationError(null)
-    setStep('done')
   }
 
-  function handleStartNewSplit() {
+  function clearBoletaForm() {
     if (receiptPreviewUrl) {
       URL.revokeObjectURL(receiptPreviewUrl)
     }
@@ -554,6 +542,85 @@ export function DividirCuentasView({
     setValidationError(null)
     setFinalizedSplit(null)
     setCopied(false)
+  }
+
+  function handleConfirmReady() {
+    if (!isPaidBalanced) {
+      setValidationError(
+        paidDifference > 0
+          ? `Faltan ${formatCLP(paidDifference)} por asignar entre quienes pagaron la cuenta.`
+          : `Los pagos ingresados superan el total de la boleta por ${formatCLP(Math.abs(paidDifference))}.`
+      )
+      return
+    }
+
+    const finalized = buildFinalizedBoleta()
+    onSplitConfirmed(finalized)
+
+    if (editingHistoryId) {
+      clearBoletaForm()
+      setEditingHistoryId(null)
+      setEditingOriginalDateISO(null)
+      setHistoryReturnId(finalized.id)
+      setStep('history')
+      return
+    }
+
+    setFinalizedSplit(finalized)
+    setCopied(false)
+    setValidationError(null)
+    setStep('done')
+  }
+
+  function handleDirectSaveBoletaEdit() {
+    if (!validateSetup()) return
+    if (splitMode === 'by_item' && unassignedItemsCount > 0) {
+      setValidationError(
+        `Hay ${unassignedItemsCount} ${
+          unassignedItemsCount === 1 ? 'producto sin asignar' : 'productos sin asignar'
+        }. Toca "Cambiar quién pidió qué" para asignarlo, o "Todos por igual".`
+      )
+      return
+    }
+    if (!isPaidBalanced) {
+      setValidationError(
+        `El total cambió a ${formatCLP(calc.grandTotal)}. Ajusta cuánto pagó cada persona y toca Guardar cambios.`
+      )
+      setStep('preview')
+      return
+    }
+
+    const finalized = buildFinalizedBoleta()
+    onSplitConfirmed(finalized)
+    clearBoletaForm()
+    setEditingHistoryId(null)
+    setEditingOriginalDateISO(null)
+    setHistoryReturnId(finalized.id)
+    setStep('history')
+  }
+
+  function handleCancelHistoryEdit() {
+    const returnId = editingHistoryId
+    clearBoletaForm()
+    setEditingEventoSplit(null)
+    setEditingHistoryId(null)
+    setEditingOriginalDateISO(null)
+    setHistoryReturnId(returnId)
+    setStep('history')
+  }
+
+  function handleEventoEditSaved(savedId: string) {
+    setEditingEventoSplit(null)
+    setEditingHistoryId(null)
+    setEditingOriginalDateISO(null)
+    setHistoryReturnId(savedId)
+    setStep('history')
+  }
+
+  function handleStartNewSplit() {
+    clearBoletaForm()
+    setEditingHistoryId(null)
+    setEditingOriginalDateISO(null)
     setStep('setup')
   }
 
@@ -587,6 +654,10 @@ export function DividirCuentasView({
   }, [])
 
   function handleEditFromHistory(split: SavedSplit) {
+    setEditingHistoryId(split.id)
+    setEditingOriginalDateISO(split.dateISO ?? null)
+    setHistoryReturnId(split.id)
+
     if (split.kind === 'evento') {
       setEditingEventoSplit(split)
       setSplitKind('evento')
@@ -649,7 +720,11 @@ export function DividirCuentasView({
     return (
       <SplitHistoryView
         splits={savedSplits}
-        onBack={() => setStep('setup')}
+        initialSelectedId={historyReturnId}
+        onBack={() => {
+          setHistoryReturnId(null)
+          setStep('setup')
+        }}
         onEditSplit={handleEditFromHistory}
         onDeleteSplit={onDeleteSplit}
       />
@@ -660,6 +735,7 @@ export function DividirCuentasView({
   // STEP 1: SETUP (Evento + Personas + Boleta editable + Todos por igual / A dividir)
   // ========================================================================
   if (step === 'setup') {
+    const isEditingBoleta = Boolean(editingHistoryId && splitKind === 'boleta')
     const canProceed = eventName.trim().length > 0 && people.length >= 2 && validItems.length > 0
     const hasAnythingToClear = Boolean(
       eventName.trim() ||
@@ -673,7 +749,7 @@ export function DividirCuentasView({
 
     return (
       <>
-        {(splitKind === 'boleta' || eventoInSetup) && (
+        {!editingHistoryId && (splitKind === 'boleta' || eventoInSetup) && (
           <>
             <div className="page-intro">
               <h1 className="page-title">Dividir cuentas</h1>
@@ -740,6 +816,21 @@ export function DividirCuentasView({
           </>
         )}
 
+        {isEditingBoleta && (
+          <div className="step-nav-bar">
+            <button
+              id="boleta-cancel-edit-top-btn"
+              type="button"
+              className="back-link"
+              onClick={handleCancelHistoryEdit}
+            >
+              <ArrowLeft size={17} />
+              Cancelar
+            </button>
+            <span className="pill-status">Editando boleta</span>
+          </div>
+        )}
+
         {splitKind === 'evento' ? (
           <EventoSplitView
             onSplitConfirmed={onSplitConfirmed}
@@ -748,8 +839,14 @@ export function DividirCuentasView({
             onStepChange={setEventoInSetup}
             initialSplit={editingEventoSplit}
             onClearInitialSplit={handleClearInitialEvento}
+            isEditingHistory={Boolean(editingHistoryId)}
+            onCancelHistoryEdit={handleCancelHistoryEdit}
+            onHistoryEditSaved={handleEventoEditSaved}
             historyCount={savedSplits.length}
-            onOpenHistory={() => setStep('history')}
+            onOpenHistory={() => {
+              setHistoryReturnId(null)
+              setStep('history')
+            }}
           />
         ) : (
           <>
@@ -1207,41 +1304,98 @@ export function DividirCuentasView({
         )}
 
         {/* Primary Split Actions */}
-        <div className="action-pair">
-          <button
-            id="split-equal-btn"
-            type="button"
-            className="btn btn-secondary"
-            onClick={handleEqualSplit}
-            disabled={!canProceed && Boolean(ocrProgress)}
-          >
-            <Users size={17} />
-            Todos por igual
-          </button>
-          <button
-            id="go-to-divide-btn"
-            type="button"
-            className="btn btn-primary"
-            onClick={handleGoToAssign}
-            disabled={!canProceed && Boolean(ocrProgress)}
-          >
-            A dividir
-            <ArrowRight size={17} />
-          </button>
-        </div>
+        {isEditingBoleta ? (
+          <>
+            <div className="action-pair">
+              <button
+                id="boleta-cancel-edit-btn"
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleCancelHistoryEdit}
+              >
+                <ArrowLeft size={16} />
+                Cancelar
+              </button>
+              <button
+                id="boleta-save-edit-btn"
+                type="button"
+                className="btn btn-primary"
+                onClick={handleDirectSaveBoletaEdit}
+              >
+                <Check size={17} />
+                Guardar cambios
+              </button>
+            </div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: 8,
+              }}
+            >
+              <button
+                id="split-equal-btn"
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={handleEqualSplit}
+              >
+                <Users size={14} />
+                Todos por igual
+              </button>
+              <button
+                id="go-to-divide-btn"
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={handleGoToAssign}
+              >
+                Cambiar quién pidió qué
+                <ArrowRight size={14} />
+              </button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="action-pair">
+              <button
+                id="split-equal-btn"
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleEqualSplit}
+                disabled={!canProceed && Boolean(ocrProgress)}
+              >
+                <Users size={17} />
+                Todos por igual
+              </button>
+              <button
+                id="go-to-divide-btn"
+                type="button"
+                className="btn btn-primary"
+                onClick={handleGoToAssign}
+                disabled={!canProceed && Boolean(ocrProgress)}
+              >
+                A dividir
+                <ArrowRight size={17} />
+              </button>
+            </div>
 
-        <button
-          id="open-split-history-btn"
-          type="button"
-          className="history-entry-btn"
-          onClick={() => setStep('history')}
-        >
-          <History size={15} />
-          <span>Historial de cuentas</span>
-          {savedSplits.length > 0 && (
-            <span className="tab-count-pill tabular">{savedSplits.length}</span>
-          )}
-        </button>
+            <button
+              id="open-split-history-btn"
+              type="button"
+              className="history-entry-btn"
+              onClick={() => {
+                setHistoryReturnId(null)
+                setStep('history')
+              }}
+            >
+              <History size={15} />
+              <span>Historial de cuentas</span>
+              {savedSplits.length > 0 && (
+                <span className="tab-count-pill tabular">{savedSplits.length}</span>
+              )}
+            </button>
+          </>
+        )}
 
             {/* Receipt Photo Lightbox Modal */}
             {showPhotoModal && receiptPreviewUrl && (
@@ -1753,7 +1907,7 @@ export function DividirCuentasView({
             onClick={handleConfirmReady}
           >
             <Check size={17} />
-            Listo
+            {editingHistoryId ? 'Guardar cambios' : 'Listo'}
           </button>
         </div>
       </>

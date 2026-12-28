@@ -32,6 +32,9 @@ type EventStep = 'setup' | 'balance' | 'done'
 interface EventoSplitViewProps {
   initialSplit?: SavedSplit | null
   onClearInitialSplit?: () => void
+  isEditingHistory?: boolean
+  onCancelHistoryEdit?: () => void
+  onHistoryEditSaved?: (splitId: string) => void
   historyCount: number
   onOpenHistory: () => void
   onSplitConfirmed: (split: SavedSplit) => void
@@ -50,6 +53,9 @@ function getInitials(name: string): string {
 export function EventoSplitView({
   initialSplit,
   onClearInitialSplit,
+  isEditingHistory = false,
+  onCancelHistoryEdit,
+  onHistoryEditSaved,
   historyCount,
   onOpenHistory,
   onSplitConfirmed,
@@ -59,6 +65,9 @@ export function EventoSplitView({
 }: EventoSplitViewProps) {
   const [step, setStep] = useState<EventStep>('setup')
   const [splitId, setSplitId] = useState<string>(() => initialSplit?.id ?? createId('event'))
+  const [originalDateISO, setOriginalDateISO] = useState<string | null>(
+    () => initialSplit?.dateISO ?? null
+  )
   const [eventName, setEventName] = useState(() => initialSplit?.eventName ?? '')
   const [people, setPeople] = useState<Person[]>(() => initialSplit?.people ?? [])
   const [personInput, setPersonInput] = useState('')
@@ -79,9 +88,15 @@ export function EventoSplitView({
   useEffect(() => {
     if (!initialSplit || initialSplit.kind !== 'evento') return
     setSplitId(initialSplit.id)
+    setOriginalDateISO(initialSplit.dateISO ?? null)
     setEventName(initialSplit.eventName)
-    setPeople(initialSplit.people)
-    setExpenses(initialSplit.eventExpenses ?? [])
+    setPeople(initialSplit.people.map((p) => ({ ...p })))
+    setExpenses(
+      (initialSplit.eventExpenses ?? []).map((ex) => ({
+        ...ex,
+        splitAmongIds: [...ex.splitAmongIds],
+      }))
+    )
     setStep('setup')
     setValidationError(null)
     setFinalizedSplit(null)
@@ -308,29 +323,34 @@ export function EventoSplitView({
   }
 
   // ---- Navigation ----
-  function handleCalculateBalance() {
+  function validateEventSetup(): boolean {
     if (!eventName.trim()) {
       setValidationError('Ingresa un nombre para el evento (ej: Asado sábado).')
-      return
+      return false
     }
     if (people.length < 2) {
       setValidationError('Agrega al menos 2 participantes para calcular el balance.')
-      return
+      return false
     }
     if (expenses.length === 0) {
       setValidationError('Agrega al menos una compra del evento para continuar.')
-      return
+      return false
     }
     setValidationError(null)
+    return true
+  }
+
+  function handleCalculateBalance() {
+    if (!validateEventSetup()) return
     setStep('balance')
   }
 
-  function handleConfirmReady() {
-    const finalized: SavedSplit = {
+  function buildFinalizedEvento(): SavedSplit {
+    return {
       id: splitId,
       kind: 'evento',
       eventName: eventName.trim(),
-      dateISO: new Date().toISOString(),
+      dateISO: originalDateISO ?? new Date().toISOString(),
       mode: 'by_item',
       people,
       items: [],
@@ -345,15 +365,39 @@ export function EventoSplitView({
       shares: balance.shares,
       createdAt: Date.now(),
     }
+  }
 
+  function handleConfirmReady() {
+    const finalized = buildFinalizedEvento()
     onSplitConfirmed(finalized)
+
+    if (isEditingHistory && onHistoryEditSaved) {
+      handleResetEvent()
+      onHistoryEditSaved(finalized.id)
+      return
+    }
+
     setFinalizedSplit(finalized)
     setCopied(false)
     setStep('done')
   }
 
+  function handleDirectSaveHistoryEdit() {
+    if (!validateEventSetup()) return
+    const finalized = buildFinalizedEvento()
+    onSplitConfirmed(finalized)
+    handleResetEvent()
+    onHistoryEditSaved?.(finalized.id)
+  }
+
+  function handleCancelEdit() {
+    handleResetEvent()
+    onCancelHistoryEdit?.()
+  }
+
   function handleResetEvent() {
     setSplitId(createId('event'))
+    setOriginalDateISO(null)
     setEventName('')
     setPeople([])
     setPersonInput('')
@@ -397,6 +441,21 @@ export function EventoSplitView({
   if (step === 'setup') {
     return (
       <>
+        {isEditingHistory && (
+          <div className="step-nav-bar">
+            <button
+              id="evento-cancel-edit-top-btn"
+              type="button"
+              className="back-link"
+              onClick={handleCancelEdit}
+            >
+              <ArrowLeft size={17} />
+              Cancelar
+            </button>
+            <span className="pill-status">Editando evento</span>
+          </div>
+        )}
+
         {/* 1. Nombre del evento */}
         <section className="card" aria-labelledby="ev-section-name">
           <div className="section-header">
@@ -406,7 +465,7 @@ export function EventoSplitView({
                 Nombre del evento
               </h2>
             </div>
-            {(eventName || people.length > 0 || expenses.length > 0) && (
+            {!isEditingHistory && (eventName || people.length > 0 || expenses.length > 0) && (
               <button
                 type="button"
                 className="btn btn-ghost btn-sm"
@@ -718,26 +777,62 @@ export function EventoSplitView({
           </div>
         )}
 
-        <button
-          id="calculate-event-balance-btn"
-          type="button"
-          className="btn btn-primary btn-block"
-          onClick={handleCalculateBalance}
-        >
-          Calcular balance
-          <ArrowRight size={18} />
-        </button>
+        {isEditingHistory ? (
+          <>
+            <div className="action-pair">
+              <button
+                id="evento-cancel-edit-btn"
+                type="button"
+                className="btn btn-secondary"
+                onClick={handleCancelEdit}
+              >
+                <ArrowLeft size={16} />
+                Cancelar
+              </button>
+              <button
+                id="evento-save-edit-btn"
+                type="button"
+                className="btn btn-primary"
+                onClick={handleDirectSaveHistoryEdit}
+              >
+                <Check size={17} />
+                Guardar cambios
+              </button>
+            </div>
+            <button
+              id="calculate-event-balance-btn"
+              type="button"
+              className="btn btn-ghost btn-sm btn-block"
+              onClick={handleCalculateBalance}
+            >
+              Ver balance antes de guardar
+              <ArrowRight size={15} />
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              id="calculate-event-balance-btn"
+              type="button"
+              className="btn btn-primary btn-block"
+              onClick={handleCalculateBalance}
+            >
+              Calcular balance
+              <ArrowRight size={18} />
+            </button>
 
-        <button
-          id="evento-open-history-btn"
-          type="button"
-          className="history-entry-btn"
-          onClick={onOpenHistory}
-        >
-          <History size={15} />
-          <span>Historial de cuentas</span>
-          {historyCount > 0 && <span className="tab-count-pill tabular">{historyCount}</span>}
-        </button>
+            <button
+              id="evento-open-history-btn"
+              type="button"
+              className="history-entry-btn"
+              onClick={onOpenHistory}
+            >
+              <History size={15} />
+              <span>Historial de cuentas</span>
+              {historyCount > 0 && <span className="tab-count-pill tabular">{historyCount}</span>}
+            </button>
+          </>
+        )}
       </>
     )
   }
@@ -925,7 +1020,7 @@ export function EventoSplitView({
             onClick={handleConfirmReady}
           >
             <Check size={17} />
-            Listo
+            {isEditingHistory ? 'Guardar cambios' : 'Listo'}
           </button>
         </div>
       </>
