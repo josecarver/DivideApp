@@ -68,6 +68,11 @@ interface DisambiguationCandidate {
 
 interface MisDeudasViewProps {
   myDebts: MyDebtEntry[]
+  selectedPersonKey: string | null
+  onSelectPersonKey: (
+    key: string | null,
+    mode?: 'push' | 'back' | 'silentPop' | 'replace'
+  ) => void
   onMyDebtsChange: (next: MyDebtEntry[]) => void
 }
 
@@ -118,9 +123,13 @@ function hasAnyBankField(d?: BankDetails): boolean {
   )
 }
 
-export function MisDeudasView({ myDebts, onMyDebtsChange }: MisDeudasViewProps) {
+export function MisDeudasView({
+  myDebts,
+  selectedPersonKey,
+  onSelectPersonKey,
+  onMyDebtsChange,
+}: MisDeudasViewProps) {
   const [panelTab, setPanelTab] = useState<PanelTab>('pending')
-  const [selectedPersonKey, setSelectedPersonKey] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>('all')
   const [sortBy, setSortBy] = useState<SortOption>('amount')
@@ -166,6 +175,9 @@ export function MisDeudasView({ myDebts, onMyDebtsChange }: MisDeudasViewProps) 
   const [bankDraft, setBankDraft] = useState<BankDetails>(EMPTY_BANK_DETAILS)
 
   useEffect(() => {
+    setPartialDebtId(null)
+    setEditingPersonName(false)
+    setEditingDebtId(null)
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
   }, [selectedPersonKey])
 
@@ -465,7 +477,7 @@ export function MisDeudasView({ myDebts, onMyDebtsChange }: MisDeudasViewProps) 
         (d) => d.personKey === selectedPersonKey && d.status !== 'paid' && d.amount - d.paidAmount > 0
       )
       if (!stillPending) {
-        setSelectedPersonKey(null)
+        onSelectPersonKey(null, 'silentPop')
       }
     }
 
@@ -496,7 +508,7 @@ export function MisDeudasView({ myDebts, onMyDebtsChange }: MisDeudasViewProps) 
       const stillPending = next.some(
         (d) => d.personKey === selectedPersonKey && d.status !== 'paid' && d.amount - d.paidAmount > 0
       )
-      if (!stillPending) setSelectedPersonKey(null)
+      if (!stillPending) onSelectPersonKey(null, 'silentPop')
     }
 
     showToast(isNowPaid ? 'Saldo completado' : `Abono ${formatCLP(partialAmount)} aplicado`)
@@ -524,12 +536,12 @@ export function MisDeudasView({ myDebts, onMyDebtsChange }: MisDeudasViewProps) 
       const stillPending = next.some(
         (d) => d.personKey === selectedPersonKey && d.status !== 'paid'
       )
-      if (!stillPending) setSelectedPersonKey(null)
+      if (!stillPending) onSelectPersonKey(null, 'silentPop')
     }
   }
 
   function handleOpenAddForPerson(group: CreditorGroup) {
-    setSelectedPersonKey(null)
+    onSelectPersonKey(null, 'silentPop')
     setPanelTab('pending')
     setShowAddForm(true)
     setFormName(group.personName)
@@ -695,7 +707,7 @@ export function MisDeudasView({ myDebts, onMyDebtsChange }: MisDeudasViewProps) 
     }
 
     onMyDebtsChange(next)
-    setSelectedPersonKey(targetKey)
+    onSelectPersonKey(targetKey, 'replace')
     setEditingPersonName(false)
     showToast(matchingOther ? `Unificado con ${clean}` : 'Nombre actualizado')
   }
@@ -746,7 +758,7 @@ export function MisDeudasView({ myDebts, onMyDebtsChange }: MisDeudasViewProps) 
       const stillPending = next.some(
         (d) => d.personKey === selectedPersonKey && d.status !== 'paid' && d.amount - d.paidAmount > 0
       )
-      if (!stillPending) setSelectedPersonKey(null)
+      if (!stillPending) onSelectPersonKey(null, 'silentPop')
     }
 
     showToast('Deuda actualizada')
@@ -775,7 +787,7 @@ export function MisDeudasView({ myDebts, onMyDebtsChange }: MisDeudasViewProps) 
             type="button"
             className="back-link"
             onClick={() => {
-              setSelectedPersonKey(null)
+              onSelectPersonKey(null, 'back')
               setPartialDebtId(null)
               setEditingPersonName(false)
               setEditingDebtId(null)
@@ -1580,7 +1592,7 @@ export function MisDeudasView({ myDebts, onMyDebtsChange }: MisDeudasViewProps) 
                   className="debtor-person-card"
                   role="listitem"
                   onClick={() => {
-                    setSelectedPersonKey(group.personKey)
+                    onSelectPersonKey(group.personKey, 'push')
                     setPartialDebtId(null)
                   }}
                 >

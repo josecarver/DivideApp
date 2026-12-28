@@ -67,6 +67,7 @@ button:disabled {
   flex-direction: column;
   background: var(--bg-canvas);
   position: relative;
+  overflow-x: clip;
 }
 
 @media (min-width: 540px) {
@@ -2700,5 +2701,61 @@ button:disabled {
   height: 1px;
   background: var(--border-subtle);
 }
+
+/* iOS-style swipe-right back navigation */
+.swipe-stage {
+  position: relative;
+  z-index: 2;
+  background: var(--bg-canvas);
+}
+
+.swipe-stage.is-swiping-back {
+  user-select: none;
+  -webkit-user-select: none;
+  border-radius: 16px 0 0 16px;
+}
+
+.swipe-back-backdrop {
+  position: fixed;
+  inset: 0;
+  background: #000000;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.swipe-back-indicator {
+  position: fixed;
+  top: 50%;
+  left: 10px;
+  z-index: 25;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate3d(-18px, -50%, 0) scale(0.86);
+}
+
+.swipe-back-indicator.is-ready {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+}
+
+@media (min-width: 540px) {
+  .swipe-back-backdrop,
+  .swipe-back-indicator {
+    position: absolute;
+  }
+}
+
 
 

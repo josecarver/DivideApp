@@ -22,7 +22,11 @@ interface SplitHistoryViewProps {
   splits: SavedSplit[]
   activeEvents: SavedSplit[]
   closedEventsCount: number
-  initialSelectedId?: string | null
+  selectedId: string | null
+  onSelectId: (
+    id: string | null,
+    mode?: 'push' | 'back' | 'silentPop' | 'replace'
+  ) => void
   onBack: () => void
   onEditSplit: (split: SavedSplit) => void
   onDeleteSplit: (splitId: string) => void
@@ -56,22 +60,16 @@ export function SplitHistoryView({
   splits,
   activeEvents,
   closedEventsCount,
-  initialSelectedId = null,
+  selectedId,
+  onSelectId,
   onBack,
   onEditSplit,
   onDeleteSplit,
   onMergeBoletaToEvent,
 }: SplitHistoryViewProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(initialSelectedId)
   const [searchQuery, setSearchQuery] = useState('')
   const [showSearch, setShowSearch] = useState(false)
   const [showAddToEventModal, setShowAddToEventModal] = useState(false)
-
-  useEffect(() => {
-    if (initialSelectedId) {
-      setSelectedId(initialSelectedId)
-    }
-  }, [initialSelectedId])
 
   useEffect(() => {
     setShowAddToEventModal(false)
@@ -109,7 +107,7 @@ export function SplitHistoryView({
           <button
             type="button"
             className="back-link"
-            onClick={() => setSelectedId(null)}
+            onClick={() => onSelectId(null, 'back')}
           >
             <ArrowLeft size={17} />
             Historial
@@ -175,7 +173,7 @@ export function SplitHistoryView({
               style={{ width: 34, height: 34 }}
               onClick={() => {
                 onDeleteSplit(selectedSplit.id)
-                setSelectedId(null)
+                onSelectId(null, 'silentPop')
               }}
               aria-label="Eliminar del historial"
               title="Eliminar"
@@ -211,7 +209,7 @@ export function SplitHistoryView({
                 targetEventId: eventId,
               })
               setShowAddToEventModal(false)
-              setSelectedId(merged.id)
+              onSelectId(merged.id, 'replace')
             }}
             onCreateEvent={(newName) => {
               const merged = onMergeBoletaToEvent({
@@ -220,7 +218,7 @@ export function SplitHistoryView({
                 newEventName: newName,
               })
               setShowAddToEventModal(false)
-              setSelectedId(merged.id)
+              onSelectId(merged.id, 'replace')
             }}
           />
         )}
@@ -426,7 +424,7 @@ export function SplitHistoryView({
                 type="button"
                 className="debtor-person-card"
                 role="listitem"
-                onClick={() => setSelectedId(split.id)}
+                onClick={() => onSelectId(split.id, 'push')}
               >
                 <div className="person-share-identity" style={{ flex: 1 }}>
                   <span

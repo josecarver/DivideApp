@@ -21,6 +21,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import { useNavigation } from '../contexts/NavigationContext'
 import { AddBoletaToEventModal } from './AddBoletaToEventModal'
 import { EventoSplitView } from './EventoSplitView'
 import { SplitHistoryView } from './SplitHistoryView'
@@ -95,6 +96,8 @@ export function DividirCuentasView({
   onGoToDebtors,
   onGoToMyDebts,
 }: DividirCuentasViewProps) {
+  const nav = useNavigation()
+  const boletaFlowDepthRef = useRef(0)
   const [splitKind, setSplitKind] = useState<SplitKind>('boleta')
   const [eventoInSetup, setEventoInSetup] = useState(true)
   const [editingEventoSplit, setEditingEventoSplit] = useState<SavedSplit | null>(null)
@@ -499,13 +502,41 @@ export function DividirCuentasView({
   function handleEqualSplit() {
     if (!validateSetup()) return
     setSplitMode('equal')
+    boletaFlowDepthRef.current += 1
     setStep('preview')
+    nav.pushRoute({
+      route: '#split/resumen',
+      label: 'Resumen',
+      onLeaveBack: () => {
+        boletaFlowDepthRef.current = Math.max(0, boletaFlowDepthRef.current - 1)
+        setValidationError(null)
+        setStep('setup')
+      },
+      onEnterForward: () => {
+        boletaFlowDepthRef.current += 1
+        setStep('preview')
+      },
+    })
   }
 
   function handleGoToAssign() {
     if (!validateSetup()) return
     setSplitMode('by_item')
+    boletaFlowDepthRef.current += 1
     setStep('assign')
+    nav.pushRoute({
+      route: '#split/asignar',
+      label: 'Asignar',
+      onLeaveBack: () => {
+        boletaFlowDepthRef.current = Math.max(0, boletaFlowDepthRef.current - 1)
+        setValidationError(null)
+        setStep('setup')
+      },
+      onEnterForward: () => {
+        boletaFlowDepthRef.current += 1
+        setStep('assign')
+      },
+    })
   }
 
   function handleCalculateDivide() {
@@ -518,12 +549,28 @@ export function DividirCuentasView({
       return
     }
     setValidationError(null)
+    boletaFlowDepthRef.current += 1
     setStep('preview')
+    nav.pushRoute({
+      route: '#split/resumen',
+      label: 'Resumen',
+      onLeaveBack: () => {
+        boletaFlowDepthRef.current = Math.max(0, boletaFlowDepthRef.current - 1)
+        setValidationError(null)
+        setStep('assign')
+      },
+      onEnterForward: () => {
+        boletaFlowDepthRef.current += 1
+        setStep('preview')
+      },
+    })
   }
 
   function handleMakeChanges() {
-    setValidationError(null)
-    setStep(splitMode === 'equal' ? 'setup' : 'assign')
+    nav.goBack(() => {
+      setValidationError(null)
+      setStep(splitMode === 'equal' ? 'setup' : 'assign')
+    })
   }
 
   function buildFinalizedBoleta(): SavedSplit {
@@ -596,18 +643,34 @@ export function DividirCuentasView({
     onSplitConfirmed(finalized)
 
     if (editingHistoryId) {
+      const stepsToPop = Math.max(1, boletaFlowDepthRef.current)
+      boletaFlowDepthRef.current = 0
       clearBoletaForm()
       setEditingHistoryId(null)
       setEditingOriginalDateISO(null)
       setHistoryReturnId(finalized.id)
       setStep('history')
+      nav.popSilently(stepsToPop)
       return
     }
 
     setFinalizedSplit(finalized)
     setCopied(false)
     setValidationError(null)
+    boletaFlowDepthRef.current += 1
     setStep('done')
+    nav.pushRoute({
+      route: '#split/listo',
+      label: 'Listo',
+      onLeaveBack: () => {
+        boletaFlowDepthRef.current = Math.max(0, boletaFlowDepthRef.current - 1)
+        setStep('preview')
+      },
+      onEnterForward: () => {
+        boletaFlowDepthRef.current += 1
+        setStep('done')
+      },
+    })
   }
 
   function handleDirectSaveBoletaEdit() {
@@ -624,17 +687,34 @@ export function DividirCuentasView({
       setValidationError(
         `El total cambió a ${formatCLP(calc.grandTotal)}. Ajusta cuánto pagó cada persona y toca Guardar cambios.`
       )
+      boletaFlowDepthRef.current += 1
       setStep('preview')
+      nav.pushRoute({
+        route: '#split/resumen',
+        label: 'Resumen',
+        onLeaveBack: () => {
+          boletaFlowDepthRef.current = Math.max(0, boletaFlowDepthRef.current - 1)
+          setValidationError(null)
+          setStep('setup')
+        },
+        onEnterForward: () => {
+          boletaFlowDepthRef.current += 1
+          setStep('preview')
+        },
+      })
       return
     }
 
     const finalized = buildFinalizedBoleta()
     onSplitConfirmed(finalized)
+    const stepsToPop = Math.max(1, boletaFlowDepthRef.current)
+    boletaFlowDepthRef.current = 0
     clearBoletaForm()
     setEditingHistoryId(null)
     setEditingOriginalDateISO(null)
     setHistoryReturnId(finalized.id)
     setStep('history')
+    nav.popSilently(stepsToPop)
   }
 
   function handleOpenAddToEventModal() {
@@ -651,7 +731,21 @@ export function DividirCuentasView({
       setValidationError(
         `El total cambió a ${formatCLP(calc.grandTotal)}. Ajusta cuánto pagó cada persona antes de sumar a un evento.`
       )
+      boletaFlowDepthRef.current += 1
       setStep('preview')
+      nav.pushRoute({
+        route: '#split/resumen',
+        label: 'Resumen',
+        onLeaveBack: () => {
+          boletaFlowDepthRef.current = Math.max(0, boletaFlowDepthRef.current - 1)
+          setValidationError(null)
+          setStep('setup')
+        },
+        onEnterForward: () => {
+          boletaFlowDepthRef.current += 1
+          setStep('preview')
+        },
+      })
       return
     }
     setValidationError(null)
@@ -666,15 +760,21 @@ export function DividirCuentasView({
       newEventName: newName,
     })
     setShowAddToEventModal(false)
+    const stepsToPop = Math.max(1, boletaFlowDepthRef.current)
+    boletaFlowDepthRef.current = 0
     clearBoletaForm()
     setEditingHistoryId(null)
     setEditingOriginalDateISO(null)
     setHistoryReturnId(mergedEvent.id)
     setStep('history')
+    nav.popSilently(stepsToPop, {
+      route: `#split/historial/${encodeURIComponent(mergedEvent.id)}`,
+      label: 'Detalle',
+    })
   }
 
-  function handleCancelHistoryEdit() {
-    const returnId = editingHistoryId
+  function exitHistoryEditToDetail(returnId: string | null) {
+    boletaFlowDepthRef.current = 0
     clearBoletaForm()
     setShowAddToEventModal(false)
     setEditingEventoSplit(null)
@@ -684,19 +784,80 @@ export function DividirCuentasView({
     setStep('history')
   }
 
-  function handleEventoEditSaved(savedId: string) {
+  function handleCancelHistoryEdit() {
+    const returnId = editingHistoryId
+    nav.goBack(() => exitHistoryEditToDetail(returnId))
+  }
+
+  function handleEventoEditSaved(savedId: string, extraSteps = 0) {
+    const stepsToPop = Math.max(1, boletaFlowDepthRef.current) + extraSteps
+    boletaFlowDepthRef.current = 0
     setEditingEventoSplit(null)
     setEditingHistoryId(null)
     setEditingOriginalDateISO(null)
     setHistoryReturnId(savedId)
     setStep('history')
+    nav.popSilently(stepsToPop)
   }
 
   function handleStartNewSplit() {
+    const depthToPop = boletaFlowDepthRef.current
+    boletaFlowDepthRef.current = 0
     clearBoletaForm()
     setEditingHistoryId(null)
     setEditingOriginalDateISO(null)
     setStep('setup')
+    if (depthToPop > 0) {
+      nav.popSilently(depthToPop)
+    }
+  }
+
+  function handleOpenHistory() {
+    setHistoryReturnId(null)
+    setStep('history')
+    nav.pushRoute({
+      route: '#split/historial',
+      label: 'Historial',
+      onLeaveBack: () => {
+        setHistoryReturnId(null)
+        setStep('setup')
+      },
+      onEnterForward: () => {
+        setHistoryReturnId(null)
+        setStep('history')
+      },
+    })
+  }
+
+  function handleSelectHistoryId(
+    id: string | null,
+    mode: 'push' | 'back' | 'silentPop' | 'replace' = 'push'
+  ) {
+    if (mode === 'back') {
+      nav.goBack(() => setHistoryReturnId(null))
+      return
+    }
+    if (mode === 'silentPop') {
+      setHistoryReturnId(null)
+      nav.popSilently(1)
+      return
+    }
+    if (mode === 'replace') {
+      setHistoryReturnId(id)
+      if (id) {
+        nav.replaceCurrentRoute(`#split/historial/${encodeURIComponent(id)}`)
+      }
+      return
+    }
+    setHistoryReturnId(id)
+    if (id) {
+      nav.pushRoute({
+        route: `#split/historial/${encodeURIComponent(id)}`,
+        label: 'Detalle',
+        onLeaveBack: () => setHistoryReturnId(null),
+        onEnterForward: () => setHistoryReturnId(id),
+      })
+    }
   }
 
   async function handleCopyWhatsApp() {
@@ -729,9 +890,16 @@ export function DividirCuentasView({
   }, [])
 
   function handleEditFromHistory(split: SavedSplit) {
+    boletaFlowDepthRef.current = 1
     setEditingHistoryId(split.id)
     setEditingOriginalDateISO(split.dateISO ?? null)
     setHistoryReturnId(split.id)
+
+    nav.pushRoute({
+      route: `#split/editar/${encodeURIComponent(split.id)}`,
+      label: 'Editar',
+      onLeaveBack: () => exitHistoryEditToDetail(split.id),
+    })
 
     if (split.kind === 'evento') {
       setEditingEventoSplit(split)
@@ -797,11 +965,14 @@ export function DividirCuentasView({
         splits={savedSplits}
         activeEvents={activeEvents}
         closedEventsCount={closedEventsCount}
-        initialSelectedId={historyReturnId}
-        onBack={() => {
-          setHistoryReturnId(null)
-          setStep('setup')
-        }}
+        selectedId={historyReturnId}
+        onSelectId={handleSelectHistoryId}
+        onBack={() =>
+          nav.goBack(() => {
+            setHistoryReturnId(null)
+            setStep('setup')
+          })
+        }
         onEditSplit={handleEditFromHistory}
         onDeleteSplit={onDeleteSplit}
         onMergeBoletaToEvent={onMergeBoletaToEvent}
@@ -920,10 +1091,7 @@ export function DividirCuentasView({
             onHistoryEditSaved={handleEventoEditSaved}
             suggestedPeople={historyPeopleNames}
             historyCount={savedSplits.length}
-            onOpenHistory={() => {
-              setHistoryReturnId(null)
-              setStep('history')
-            }}
+            onOpenHistory={handleOpenHistory}
           />
         ) : (
           <>
@@ -1513,10 +1681,7 @@ export function DividirCuentasView({
               id="open-split-history-btn"
               type="button"
               className="history-entry-btn"
-              onClick={() => {
-                setHistoryReturnId(null)
-                setStep('history')
-              }}
+              onClick={handleOpenHistory}
             >
               <History size={15} />
               <span>Historial de cuentas</span>
@@ -1571,10 +1736,12 @@ export function DividirCuentasView({
           <button
             type="button"
             className="back-link"
-            onClick={() => {
-              setValidationError(null)
-              setStep('setup')
-            }}
+            onClick={() =>
+              nav.goBack(() => {
+                setValidationError(null)
+                setStep('setup')
+              })
+            }
           >
             <ArrowLeft size={17} />
             Editar boleta

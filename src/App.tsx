@@ -1,23 +1,44 @@
 import { useEffect, useRef, useState } from 'react'
-import { Moon, ReceiptText, Sun, UserCheck, Wallet } from 'lucide-react'
+import { ChevronLeft, Moon, ReceiptText, Sun, UserCheck, Wallet } from 'lucide-react'
 import { CowMascot } from './components/CowMascot'
 import { DeudoresView } from './components/DeudoresView'
 import { DividirCuentasView } from './components/DividirCuentasView'
 import { MisDeudasView } from './components/MisDeudasView'
+import { NavigationProvider, useNavigation } from './contexts/NavigationContext'
+import { useSwipeBack } from './hooks/useSwipeBack'
 import { storageService } from './services/storage'
 import type { DebtorEntry, MyDebtEntry, SavedSplit, TabId, ThemeMode } from './types/models'
 import { isEventActive, mergeBoletaIntoEvent } from './utils/eventMerge'
 
-const APP_VERSION = '1.5'
+const APP_VERSION = '1.6'
 
-export function App() {
+export type PersonSelectionMode = 'push' | 'back' | 'silentPop' | 'replace'
+
+function AppContent() {
+  const nav = useNavigation()
   const [activeTab, setActiveTab] = useState<TabId>('split')
+  const [selectedDebtorKey, setSelectedDebtorKey] = useState<string | null>(null)
+  const [selectedMyDebtKey, setSelectedMyDebtKey] = useState<string | null>(null)
   const [theme, setTheme] = useState<ThemeMode>(() => storageService.getTheme())
   const [themeExpanded, setThemeExpanded] = useState(true)
   const [debtors, setDebtors] = useState<DebtorEntry[]>(() => storageService.getDebtors())
   const [myDebts, setMyDebts] = useState<MyDebtEntry[]>(() => storageService.getMyDebts())
   const [savedSplits, setSavedSplits] = useState<SavedSplit[]>(() => storageService.getSplits())
   const retractTimerRef = useRef<number | null>(null)
+
+  const swipeStageRef = useRef<HTMLElement | null>(null)
+  const swipeBackdropRef = useRef<HTMLDivElement | null>(null)
+  const swipeIndicatorRef = useRef<HTMLDivElement | null>(null)
+
+  useSwipeBack({
+    stageRef: swipeStageRef,
+    backdropRef: swipeBackdropRef,
+    indicatorRef: swipeIndicatorRef,
+    enabled: nav.canGoBack,
+    onBack: () => nav.goBack(),
+    edgeExclusionPx: 25,
+    minDistancePx: 60,
+  })
 
   useEffect(() => {
     retractTimerRef.current = window.setTimeout(() => {
@@ -47,6 +68,87 @@ export function App() {
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
   }, [activeTab])
+
+  function handleNavigateTab(nextTab: TabId) {
+    if (nextTab === activeTab) {
+      // Tapping the active tab pops back to the tab root if viewing a person detail (iOS tab convention)
+      if (nextTab === 'debtors' && selectedDebtorKey) {
+        nav.goBack(() => setSelectedDebtorKey(null))
+      } else if (nextTab === 'my-debts' && selectedMyDebtKey) {
+        nav.goBack(() => setSelectedMyDebtKey(null))
+      }
+      return
+    }
+
+    const prevTab = activeTab
+    setActiveTab(nextTab)
+    nav.pushRoute({
+      route: `#${nextTab}`,
+      label: nextTab === 'split' ? 'Dividir' : nextTab === 'debtors' ? 'Deudores' : 'Mis deudas',
+      onLeaveBack: () => setActiveTab(prevTab),
+      onEnterForward: () => setActiveTab(nextTab),
+    })
+  }
+
+  function handleSelectDebtorKey(key: string | null, mode: PersonSelectionMode = 'push') {
+    if (mode === 'back') {
+      nav.goBack(() => setSelectedDebtorKey(null))
+      return
+    }
+    if (mode === 'silentPop') {
+      setSelectedDebtorKey(null)
+      nav.popSilently(1)
+      return
+    }
+    if (mode === 'replace') {
+      setSelectedDebtorKey(key)
+      if (key) {
+        nav.replaceCurrentRoute(`#debtors/${encodeURIComponent(key)}`)
+      }
+      return
+    }
+    if (key) {
+      setSelectedDebtorKey(key)
+      nav.pushRoute({
+        route: `#debtors/${encodeURIComponent(key)}`,
+        label: 'Deudor',
+        onLeaveBack: () => setSelectedDebtorKey(null),
+        onEnterForward: () => setSelectedDebtorKey(key),
+      })
+    } else {
+      setSelectedDebtorKey(null)
+    }
+  }
+
+  function handleSelectMyDebtKey(key: string | null, mode: PersonSelectionMode = 'push') {
+    if (mode === 'back') {
+      nav.goBack(() => setSelectedMyDebtKey(null))
+      return
+    }
+    if (mode === 'silentPop') {
+      setSelectedMyDebtKey(null)
+      nav.popSilently(1)
+      return
+    }
+    if (mode === 'replace') {
+      setSelectedMyDebtKey(key)
+      if (key) {
+        nav.replaceCurrentRoute(`#my-debts/${encodeURIComponent(key)}`)
+      }
+      return
+    }
+    if (key) {
+      setSelectedMyDebtKey(key)
+      nav.pushRoute({
+        route: `#my-debts/${encodeURIComponent(key)}`,
+        label: 'Acreedor',
+        onLeaveBack: () => setSelectedMyDebtKey(null),
+        onEnterForward: () => setSelectedMyDebtKey(key),
+      })
+    } else {
+      setSelectedMyDebtKey(null)
+    }
+  }
 
   function handleToggleTheme() {
     setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
@@ -179,7 +281,13 @@ export function App() {
           </button>
         </header>
 
-        <main className="app-main">
+        {/* Subtle depth backdrop & edge chevron visible only while dragging swipe-back */}
+        <div ref={swipeBackdropRef} className="swipe-back-backdrop" aria-hidden="true" />
+        <div ref={swipeIndicatorRef} className="swipe-back-indicator" aria-hidden="true">
+          <ChevronLeft size={20} strokeWidth={2.5} />
+        </div>
+
+        <main ref={swipeStageRef} className="app-main swipe-stage">
           <div style={{ display: activeTab === 'split' ? 'contents' : 'none' }}>
             <DividirCuentasView
               savedSplits={savedSplits}
@@ -188,15 +296,25 @@ export function App() {
               onSplitConfirmed={handleSplitConfirmed}
               onDeleteSplit={handleDeleteSplit}
               onMergeBoletaToEvent={handleMergeBoletaToEvent}
-              onGoToDebtors={() => setActiveTab('debtors')}
-              onGoToMyDebts={() => setActiveTab('my-debts')}
+              onGoToDebtors={() => handleNavigateTab('debtors')}
+              onGoToMyDebts={() => handleNavigateTab('my-debts')}
             />
           </div>
           {activeTab === 'debtors' && (
-            <DeudoresView debtors={debtors} onDebtorsChange={handleDebtorsChange} />
+            <DeudoresView
+              debtors={debtors}
+              selectedPersonKey={selectedDebtorKey}
+              onSelectPersonKey={handleSelectDebtorKey}
+              onDebtorsChange={handleDebtorsChange}
+            />
           )}
           {activeTab === 'my-debts' && (
-            <MisDeudasView myDebts={myDebts} onMyDebtsChange={handleMyDebtsChange} />
+            <MisDeudasView
+              myDebts={myDebts}
+              selectedPersonKey={selectedMyDebtKey}
+              onSelectPersonKey={handleSelectMyDebtKey}
+              onMyDebtsChange={handleMyDebtsChange}
+            />
           )}
         </main>
 
@@ -205,7 +323,7 @@ export function App() {
             id="tab-split"
             type="button"
             className={`tab-btn ${activeTab === 'split' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('split')}
+            onClick={() => handleNavigateTab('split')}
             aria-current={activeTab === 'split' ? 'page' : undefined}
           >
             <ReceiptText size={21} strokeWidth={activeTab === 'split' ? 2.3 : 1.9} />
@@ -216,7 +334,7 @@ export function App() {
             id="tab-debtors"
             type="button"
             className={`tab-btn ${activeTab === 'debtors' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('debtors')}
+            onClick={() => handleNavigateTab('debtors')}
             aria-current={activeTab === 'debtors' ? 'page' : undefined}
           >
             <UserCheck size={21} strokeWidth={activeTab === 'debtors' ? 2.3 : 1.9} />
@@ -230,7 +348,7 @@ export function App() {
             id="tab-my-debts"
             type="button"
             className={`tab-btn ${activeTab === 'my-debts' ? 'is-active' : ''}`}
-            onClick={() => setActiveTab('my-debts')}
+            onClick={() => handleNavigateTab('my-debts')}
             aria-current={activeTab === 'my-debts' ? 'page' : undefined}
           >
             <Wallet size={21} strokeWidth={activeTab === 'my-debts' ? 2.3 : 1.9} />
@@ -245,5 +363,14 @@ export function App() {
   )
 }
 
+export function App() {
+  return (
+    <NavigationProvider initialRoute="#split">
+      <AppContent />
+    </NavigationProvider>
+  )
+}
+
 export default App
+
 

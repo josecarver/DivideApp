@@ -17,6 +17,7 @@ import {
   Users,
   X,
 } from 'lucide-react'
+import { useNavigation } from '../contexts/NavigationContext'
 import { createId, normalizeName, selectDebtorTransfers, selectMyDebtTransfers } from '../services/storage'
 import type { EventExpense, Person, SavedSplit } from '../types/models'
 import {
@@ -34,7 +35,7 @@ interface EventoSplitViewProps {
   onClearInitialSplit?: () => void
   isEditingHistory?: boolean
   onCancelHistoryEdit?: () => void
-  onHistoryEditSaved?: (splitId: string) => void
+  onHistoryEditSaved?: (splitId: string, extraSteps?: number) => void
   suggestedPeople?: string[]
   historyCount: number
   onOpenHistory: () => void
@@ -65,6 +66,8 @@ export function EventoSplitView({
   onGoToMyDebts,
   onStepChange,
 }: EventoSplitViewProps) {
+  const nav = useNavigation()
+  const flowDepthRef = useRef(0)
   const [step, setStep] = useState<EventStep>('setup')
   const [splitId, setSplitId] = useState<string>(() => initialSplit?.id ?? createId('event'))
   const [originalDateISO, setOriginalDateISO] = useState<string | null>(
@@ -358,7 +361,21 @@ export function EventoSplitView({
 
   function handleCalculateBalance() {
     if (!validateEventSetup()) return
+    flowDepthRef.current += 1
     setStep('balance')
+    nav.pushRoute({
+      route: '#split/evento/balance',
+      label: 'Balance',
+      onLeaveBack: () => {
+        flowDepthRef.current = Math.max(0, flowDepthRef.current - 1)
+        setValidationError(null)
+        setStep('setup')
+      },
+      onEnterForward: () => {
+        flowDepthRef.current += 1
+        setStep('balance')
+      },
+    })
   }
 
   function buildFinalizedEvento(): SavedSplit {
@@ -388,30 +405,48 @@ export function EventoSplitView({
     onSplitConfirmed(finalized)
 
     if (isEditingHistory && onHistoryEditSaved) {
-      handleResetEvent()
-      onHistoryEditSaved(finalized.id)
+      const extra = flowDepthRef.current
+      flowDepthRef.current = 0
+      resetEventFieldsOnly()
+      onHistoryEditSaved(finalized.id, extra)
       return
     }
 
     setFinalizedSplit(finalized)
     setCopied(false)
+    flowDepthRef.current += 1
     setStep('done')
+    nav.pushRoute({
+      route: '#split/evento/listo',
+      label: 'Listo',
+      onLeaveBack: () => {
+        flowDepthRef.current = Math.max(0, flowDepthRef.current - 1)
+        setStep('balance')
+      },
+      onEnterForward: () => {
+        flowDepthRef.current += 1
+        setStep('done')
+      },
+    })
   }
 
   function handleDirectSaveHistoryEdit() {
     if (!validateEventSetup()) return
     const finalized = buildFinalizedEvento()
     onSplitConfirmed(finalized)
-    handleResetEvent()
-    onHistoryEditSaved?.(finalized.id)
+    const extra = flowDepthRef.current
+    flowDepthRef.current = 0
+    resetEventFieldsOnly()
+    onHistoryEditSaved?.(finalized.id, extra)
   }
 
   function handleCancelEdit() {
-    handleResetEvent()
+    flowDepthRef.current = 0
+    resetEventFieldsOnly()
     onCancelHistoryEdit?.()
   }
 
-  function handleResetEvent() {
+  function resetEventFieldsOnly() {
     setSplitId(createId('event'))
     setOriginalDateISO(null)
     setEventName('')
@@ -424,6 +459,15 @@ export function EventoSplitView({
     setFinalizedSplit(null)
     setCopied(false)
     setStep('setup')
+  }
+
+  function handleResetEvent() {
+    const depthToPop = flowDepthRef.current
+    flowDepthRef.current = 0
+    resetEventFieldsOnly()
+    if (depthToPop > 0) {
+      nav.popSilently(depthToPop)
+    }
   }
 
   async function handleCopyWhatsApp() {
@@ -1083,7 +1127,7 @@ export function EventoSplitView({
             id="evento-make-changes-btn"
             type="button"
             className="btn btn-secondary"
-            onClick={() => setStep('setup')}
+            onClick={() => nav.goBack(() => setStep('setup'))}
           >
             <ArrowLeft size={16} />
             Hacer cambios
