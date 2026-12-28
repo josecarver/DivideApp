@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
@@ -10,6 +10,7 @@ import {
   Copy,
   CreditCard,
   Eye,
+  History,
   Plus,
   ReceiptText,
   RefreshCw,
@@ -21,6 +22,7 @@ import {
   X,
 } from 'lucide-react'
 import { EventoSplitView } from './EventoSplitView'
+import { SplitHistoryView } from './SplitHistoryView'
 import { createId, selectDebtorTransfers, selectMyDebtTransfers } from '../services/storage'
 import {
   EXTERNAL_PAYER_ID,
@@ -43,10 +45,12 @@ import { scanReceiptImage, type OcrProgressUpdate } from '../utils/receiptOcr'
 import { createSampleChileanReceipt } from '../utils/receiptParser'
 import { buildWhatsAppSummary, copyToClipboard, openWhatsAppShare } from '../utils/whatsapp'
 
-type FlowStep = 'setup' | 'assign' | 'preview' | 'done'
+type FlowStep = 'setup' | 'assign' | 'preview' | 'done' | 'history'
 
 interface DividirCuentasViewProps {
+  savedSplits: SavedSplit[]
   onSplitConfirmed: (split: SavedSplit) => void
+  onDeleteSplit: (splitId: string) => void
   onGoToDebtors: () => void
   onGoToMyDebts: () => void
 }
@@ -70,12 +74,15 @@ function distributeEqually(ids: string[], total: number): Record<string, number>
 }
 
 export function DividirCuentasView({
+  savedSplits,
   onSplitConfirmed,
+  onDeleteSplit,
   onGoToDebtors,
   onGoToMyDebts,
 }: DividirCuentasViewProps) {
   const [splitKind, setSplitKind] = useState<SplitKind>('boleta')
   const [eventoInSetup, setEventoInSetup] = useState(true)
+  const [editingEventoSplit, setEditingEventoSplit] = useState<SavedSplit | null>(null)
   const [step, setStep] = useState<FlowStep>('setup')
   const [splitId, setSplitId] = useState<string>(() => createId('split'))
   const [eventName, setEventName] = useState('')
@@ -575,6 +582,80 @@ export function DividirCuentasView({
     openWhatsAppShare(whatsappMessage)
   }
 
+  const handleClearInitialEvento = useCallback(() => {
+    setEditingEventoSplit(null)
+  }, [])
+
+  function handleEditFromHistory(split: SavedSplit) {
+    if (split.kind === 'evento') {
+      setEditingEventoSplit(split)
+      setSplitKind('evento')
+      setEventoInSetup(true)
+      setValidationError(null)
+      setStep('setup')
+      return
+    }
+
+    // Hydrate Boleta state for editing (keeping original split.id so saving updates in-place)
+    setSplitId(split.id)
+    setEventName(split.eventName)
+    setPeople(split.people.map((p) => ({ ...p })))
+    setPersonInput('')
+    setItems(
+      split.items.map((it) => ({
+        ...it,
+        assignedPersonIds: [...it.assignedPersonIds],
+      }))
+    )
+    setTipPercent(split.tipPercent)
+    setDiscountMode(split.discountMode ?? 'none')
+    setDiscountValue(split.discountValue ?? 0)
+    setTipIncludesDiscount(split.tipIncludesDiscount ?? false)
+    setSplitMode(split.mode)
+
+    const loadedPayers = split.payers.filter((p) => p.amount > 0)
+    if (loadedPayers.length > 0) {
+      setPayerIds(loadedPayers.map((p) => p.personId))
+      const amountsMap: Record<string, number> = {}
+      for (const p of loadedPayers) {
+        amountsMap[p.personId] = p.amount
+      }
+      setPayerAmounts(amountsMap)
+    } else if (split.payerPersonId) {
+      setPayerIds([split.payerPersonId])
+      setPayerAmounts({})
+    } else {
+      setPayerIds([EXTERNAL_PAYER_ID])
+      setPayerAmounts({})
+    }
+
+    setReceiptPreviewUrl(null)
+    setOcrNotice(null)
+    setScannedTotal(null)
+    setScannedSubtotal(null)
+    setScannedRawText(null)
+    setShowRawOcr(false)
+    setValidationError(null)
+    setFinalizedSplit(null)
+    setCopied(false)
+    setSplitKind('boleta')
+    setStep('setup')
+  }
+
+  // ========================================================================
+  // HISTORY VIEW: Saved divisions (Boleta & Evento)
+  // ========================================================================
+  if (step === 'history') {
+    return (
+      <SplitHistoryView
+        splits={savedSplits}
+        onBack={() => setStep('setup')}
+        onEditSplit={handleEditFromHistory}
+        onDeleteSplit={onDeleteSplit}
+      />
+    )
+  }
+
   // ========================================================================
   // STEP 1: SETUP (Evento + Personas + Boleta editable + Todos por igual / A dividir)
   // ========================================================================
@@ -665,6 +746,10 @@ export function DividirCuentasView({
             onGoToDebtors={onGoToDebtors}
             onGoToMyDebts={onGoToMyDebts}
             onStepChange={setEventoInSetup}
+            initialSplit={editingEventoSplit}
+            onClearInitialSplit={handleClearInitialEvento}
+            historyCount={savedSplits.length}
+            onOpenHistory={() => setStep('history')}
           />
         ) : (
           <>
@@ -1144,6 +1229,19 @@ export function DividirCuentasView({
             <ArrowRight size={17} />
           </button>
         </div>
+
+        <button
+          id="open-split-history-btn"
+          type="button"
+          className="history-entry-btn"
+          onClick={() => setStep('history')}
+        >
+          <History size={15} />
+          <span>Historial de cuentas</span>
+          {savedSplits.length > 0 && (
+            <span className="tab-count-pill tabular">{savedSplits.length}</span>
+          )}
+        </button>
 
             {/* Receipt Photo Lightbox Modal */}
             {showPhotoModal && receiptPreviewUrl && (

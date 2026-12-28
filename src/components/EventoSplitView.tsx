@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Copy,
   CreditCard,
+  History,
   Pencil,
   Plus,
   RotateCcw,
@@ -29,6 +30,10 @@ import { buildWhatsAppSummary, copyToClipboard, openWhatsAppShare } from '../uti
 type EventStep = 'setup' | 'balance' | 'done'
 
 interface EventoSplitViewProps {
+  initialSplit?: SavedSplit | null
+  onClearInitialSplit?: () => void
+  historyCount: number
+  onOpenHistory: () => void
   onSplitConfirmed: (split: SavedSplit) => void
   onGoToDebtors: () => void
   onGoToMyDebts: () => void
@@ -43,17 +48,23 @@ function getInitials(name: string): string {
 }
 
 export function EventoSplitView({
+  initialSplit,
+  onClearInitialSplit,
+  historyCount,
+  onOpenHistory,
   onSplitConfirmed,
   onGoToDebtors,
   onGoToMyDebts,
   onStepChange,
 }: EventoSplitViewProps) {
   const [step, setStep] = useState<EventStep>('setup')
-  const [splitId, setSplitId] = useState<string>(() => createId('event'))
-  const [eventName, setEventName] = useState('')
-  const [people, setPeople] = useState<Person[]>([])
+  const [splitId, setSplitId] = useState<string>(() => initialSplit?.id ?? createId('event'))
+  const [eventName, setEventName] = useState(() => initialSplit?.eventName ?? '')
+  const [people, setPeople] = useState<Person[]>(() => initialSplit?.people ?? [])
   const [personInput, setPersonInput] = useState('')
-  const [expenses, setExpenses] = useState<EventExpense[]>([])
+  const [expenses, setExpenses] = useState<EventExpense[]>(
+    () => initialSplit?.eventExpenses ?? []
+  )
 
   // Expense draft editor
   const [editingExpenseId, setEditingExpenseId] = useState<string | null>(null)
@@ -64,6 +75,19 @@ export function EventoSplitView({
 
   const [validationError, setValidationError] = useState<string | null>(null)
   const [finalizedSplit, setFinalizedSplit] = useState<SavedSplit | null>(null)
+
+  useEffect(() => {
+    if (!initialSplit || initialSplit.kind !== 'evento') return
+    setSplitId(initialSplit.id)
+    setEventName(initialSplit.eventName)
+    setPeople(initialSplit.people)
+    setExpenses(initialSplit.eventExpenses ?? [])
+    setStep('setup')
+    setValidationError(null)
+    setFinalizedSplit(null)
+    setEditingExpenseId(null)
+    onClearInitialSplit?.()
+  }, [initialSplit, onClearInitialSplit])
   const [copied, setCopied] = useState(false)
 
   const personInputRef = useRef<HTMLInputElement | null>(null)
@@ -702,6 +726,17 @@ export function EventoSplitView({
         >
           Calcular balance
           <ArrowRight size={18} />
+        </button>
+
+        <button
+          id="evento-open-history-btn"
+          type="button"
+          className="history-entry-btn"
+          onClick={onOpenHistory}
+        >
+          <History size={15} />
+          <span>Historial de cuentas</span>
+          {historyCount > 0 && <span className="tab-count-pill tabular">{historyCount}</span>}
         </button>
       </>
     )

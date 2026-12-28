@@ -13,6 +13,7 @@ export function App() {
   const [themeExpanded, setThemeExpanded] = useState(true)
   const [debtors, setDebtors] = useState<DebtorEntry[]>(() => storageService.getDebtors())
   const [myDebts, setMyDebts] = useState<MyDebtEntry[]>(() => storageService.getMyDebts())
+  const [savedSplits, setSavedSplits] = useState<SavedSplit[]>(() => storageService.getSplits())
   const retractTimerRef = useRef<number | null>(null)
 
   useEffect(() => {
@@ -56,11 +57,17 @@ export function App() {
   }
 
   function handleSplitConfirmed(split: SavedSplit) {
-    storageService.saveSplit(split)
+    const updatedSplits = storageService.saveSplit(split)
     const updatedDebtors = storageService.addDebtorsFromSplit(split)
     const updatedMyDebts = storageService.addMyDebtsFromSplit(split)
+    setSavedSplits(updatedSplits)
     setDebtors(updatedDebtors)
     setMyDebts(updatedMyDebts)
+  }
+
+  function handleDeleteSplit(splitId: string) {
+    const updatedSplits = storageService.deleteSplit(splitId)
+    setSavedSplits(updatedSplits)
   }
 
   function handleDebtorsChange(next: DebtorEntry[]) {
@@ -111,7 +118,9 @@ export function App() {
         <main className="app-main">
           {activeTab === 'split' && (
             <DividirCuentasView
+              savedSplits={savedSplits}
               onSplitConfirmed={handleSplitConfirmed}
+              onDeleteSplit={handleDeleteSplit}
               onGoToDebtors={() => setActiveTab('debtors')}
               onGoToMyDebts={() => setActiveTab('my-debts')}
             />

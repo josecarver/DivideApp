@@ -2304,6 +2304,49 @@ button:disabled {
   font-weight: 600;
 }
 
+.history-entry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--border-medium);
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 0.83rem;
+  font-weight: 650;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.history-entry-btn:hover {
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  border-color: var(--accent);
+}
+
+.history-kind-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.history-kind-icon.is-boleta {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+}
+
+.history-kind-icon.is-evento {
+  background: var(--warning-soft);
+  color: var(--warning);
+}
+
 /* Cow Mascot Animations */
 .cow-mascot {
   display: inline-block;

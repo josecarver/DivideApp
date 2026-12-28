@@ -19,7 +19,8 @@ export interface StorageAdapter {
   setTheme(theme: ThemeMode): void
 
   getSplits(): SavedSplit[]
-  saveSplit(split: SavedSplit): void
+  saveSplit(split: SavedSplit): SavedSplit[]
+  deleteSplit(splitId: string): SavedSplit[]
 
   getDebtors(): DebtorEntry[]
   addDebtorsFromSplit(split: SavedSplit): DebtorEntry[]
@@ -207,7 +208,7 @@ class LocalStorageAdapter implements StorageAdapter {
     }
   }
 
-  saveSplit(split: SavedSplit): void {
+  saveSplit(split: SavedSplit): SavedSplit[] {
     const existing = this.getSplits()
     const filtered = existing.filter((s) => s.id !== split.id)
     const next = [split, ...filtered]
@@ -216,6 +217,17 @@ class LocalStorageAdapter implements StorageAdapter {
     } catch {
       // Ignore storage quota errors
     }
+    return next
+  }
+
+  deleteSplit(splitId: string): SavedSplit[] {
+    const next = this.getSplits().filter((s) => s.id !== splitId)
+    try {
+      localStorage.setItem(KEYS.SPLITS, JSON.stringify(next))
+    } catch {
+      // Ignore storage quota errors
+    }
+    return next
   }
 
   getDebtors(): DebtorEntry[] {
