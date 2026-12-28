@@ -27,13 +27,14 @@ import {
 } from '../services/storage'
 import type { BankDetails, CreditorBankMap, MyDebtEntry } from '../types/models'
 import { formatCLP, formatCLPNumber, parseCLP } from '../utils/currency'
+import type { ReceiptSharePayload } from '../utils/receiptImage'
 import {
   buildPaymentNoticeMessage,
   copyToClipboard,
   formatCreditorBankCopyText,
-  openWhatsAppShare,
 } from '../utils/whatsapp'
 import { CowMascot } from './CowMascot'
+import { ShareReceiptModal } from './ShareReceiptModal'
 
 type PanelTab = 'pending' | 'history'
 type SourceFilter = 'all' | 'splits' | 'manual'
@@ -173,6 +174,11 @@ export function MisDeudasView({
     personName: string
   } | null>(null)
   const [bankDraft, setBankDraft] = useState<BankDetails>(EMPTY_BANK_DETAILS)
+  const [shareTarget, setShareTarget] = useState<{
+    title: string
+    payload: ReceiptSharePayload
+    whatsappText: string
+  } | null>(null)
 
   useEffect(() => {
     setPartialDebtId(null)
@@ -886,7 +892,18 @@ export function MisDeudasView({
               type="button"
               className="btn btn-whatsapp btn-sm"
               style={{ minHeight: 34, fontSize: '0.81rem' }}
-              onClick={() => openWhatsAppShare(paymentNotice)}
+              onClick={() =>
+                setShareTarget({
+                  title: `Comprobante · ${activePersonGroup.personName}`,
+                  payload: {
+                    kind: 'my-debt',
+                    personName: activePersonGroup.personName,
+                    debts: activePersonGroup.debts,
+                    isPaid: true,
+                  },
+                  whatsappText: paymentNotice,
+                })
+              }
             >
               <Share2 size={13} />
               Avisar pago
@@ -1157,6 +1174,15 @@ export function MisDeudasView({
         </div>
 
         {renderCreditorBankModal()}
+
+        {shareTarget && (
+          <ShareReceiptModal
+            title={shareTarget.title}
+            payload={shareTarget.payload}
+            whatsappText={shareTarget.whatsappText}
+            onClose={() => setShareTarget(null)}
+          />
+        )}
 
         {feedbackToast && (
           <div className={`floating-toast ${toastVisible ? 'is-visible' : ''}`} role="status">
@@ -1681,12 +1707,19 @@ export function MisDeudasView({
                     type="button"
                     className="btn btn-ghost btn-sm"
                     onClick={() =>
-                      openWhatsAppShare(
-                        buildPaymentNoticeMessage({
+                      setShareTarget({
+                        title: `Pagado · ${entry.personName}`,
+                        payload: {
+                          kind: 'my-debt',
                           personName: entry.personName,
                           debts: [entry],
-                        })
-                      )
+                          isPaid: true,
+                        },
+                        whatsappText: buildPaymentNoticeMessage({
+                          personName: entry.personName,
+                          debts: [entry],
+                        }),
+                      })
                     }
                   >
                     <Share2 size={13} />
@@ -1706,6 +1739,15 @@ export function MisDeudasView({
             ))}
           </div>
         )
+      )}
+
+      {shareTarget && (
+        <ShareReceiptModal
+          title={shareTarget.title}
+          payload={shareTarget.payload}
+          whatsappText={shareTarget.whatsappText}
+          onClose={() => setShareTarget(null)}
+        />
       )}
 
       {feedbackToast && (

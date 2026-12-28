@@ -27,6 +27,7 @@ import {
   parseCLP,
 } from '../utils/currency'
 import { buildWhatsAppSummary, copyToClipboard, openWhatsAppShare } from '../utils/whatsapp'
+import { ShareReceiptModal } from './ShareReceiptModal'
 
 type EventStep = 'setup' | 'balance' | 'done'
 
@@ -89,6 +90,7 @@ export function EventoSplitView({
 
   const [validationError, setValidationError] = useState<string | null>(null)
   const [finalizedSplit, setFinalizedSplit] = useState<SavedSplit | null>(null)
+  const [showShareModal, setShowShareModal] = useState(false)
 
   useEffect(() => {
     if (!initialSplit || initialSplit.kind !== 'evento') return
@@ -477,22 +479,6 @@ export function EventoSplitView({
       setCopied(true)
       setTimeout(() => setCopied(false), 2400)
     }
-  }
-
-  async function handleNativeShare() {
-    if (!whatsappMessage || !finalizedSplit) return
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: `VaquitaApp — ${finalizedSplit.eventName}`,
-          text: whatsappMessage,
-        })
-        return
-      } catch {
-        return
-      }
-    }
-    openWhatsAppShare(whatsappMessage)
   }
 
   // ========================================================================
@@ -1200,9 +1186,14 @@ export function EventoSplitView({
         </button>
 
         <div className="action-pair">
-          <button type="button" className="btn btn-secondary" onClick={handleNativeShare}>
+          <button
+            id="evento-share-receipt-btn"
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setShowShareModal(true)}
+          >
             <Share2 size={16} />
-            Compartir
+            Imagen boleta
           </button>
           <button type="button" className="btn btn-secondary" onClick={handleCopyWhatsApp}>
             {copied ? <Check size={16} /> : <Copy size={16} />}
@@ -1210,6 +1201,15 @@ export function EventoSplitView({
           </button>
         </div>
       </section>
+
+      {showShareModal && finalizedSplit && (
+        <ShareReceiptModal
+          title={finalizedSplit.eventName}
+          payload={{ kind: 'split', split: finalizedSplit }}
+          whatsappText={whatsappMessage}
+          onClose={() => setShowShareModal(false)}
+        />
+      )}
 
       <div className="action-pair">
         {savedMyDebtsCount > 0 && savedDebtorsCount === 0 ? (

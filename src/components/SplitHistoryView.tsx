@@ -14,9 +14,10 @@ import {
 import { normalizeName } from '../services/storage'
 import type { SavedSplit } from '../types/models'
 import { formatCLP } from '../utils/currency'
-import { buildWhatsAppSummary, openWhatsAppShare } from '../utils/whatsapp'
+import { buildWhatsAppSummary } from '../utils/whatsapp'
 import { AddBoletaToEventModal } from './AddBoletaToEventModal'
 import { CowMascot } from './CowMascot'
+import { ShareReceiptModal } from './ShareReceiptModal'
 
 interface SplitHistoryViewProps {
   splits: SavedSplit[]
@@ -70,9 +71,11 @@ export function SplitHistoryView({
   const [searchQuery, setSearchQuery] = useState('')
   const [showSearch, setShowSearch] = useState(false)
   const [showAddToEventModal, setShowAddToEventModal] = useState(false)
+  const [showShareModal, setShowShareModal] = useState(false)
 
   useEffect(() => {
     setShowAddToEventModal(false)
+    setShowShareModal(false)
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior })
   }, [selectedId])
 
@@ -151,7 +154,7 @@ export function SplitHistoryView({
               type="button"
               className="btn btn-whatsapp btn-sm"
               style={{ flex: 1, minHeight: 34, fontSize: '0.81rem' }}
-              onClick={() => openWhatsAppShare(waMessage)}
+              onClick={() => setShowShareModal(true)}
             >
               <Share2 size={13} />
               Compartir
@@ -195,6 +198,15 @@ export function SplitHistoryView({
             </button>
           )}
         </section>
+
+        {showShareModal && (
+          <ShareReceiptModal
+            title={selectedSplit.eventName}
+            payload={{ kind: 'split', split: selectedSplit }}
+            whatsappText={waMessage}
+            onClose={() => setShowShareModal(false)}
+          />
+        )}
 
         {showAddToEventModal && !isEvento && (
           <AddBoletaToEventModal

@@ -24,6 +24,7 @@ import {
 import { useNavigation } from '../contexts/NavigationContext'
 import { AddBoletaToEventModal } from './AddBoletaToEventModal'
 import { EventoSplitView } from './EventoSplitView'
+import { ShareReceiptModal } from './ShareReceiptModal'
 import { SplitHistoryView } from './SplitHistoryView'
 import {
   createId,
@@ -105,6 +106,7 @@ export function DividirCuentasView({
   const [editingOriginalDateISO, setEditingOriginalDateISO] = useState<string | null>(null)
   const [historyReturnId, setHistoryReturnId] = useState<string | null>(null)
   const [showAddToEventModal, setShowAddToEventModal] = useState(false)
+  const [showShareModal, setShowShareModal] = useState(false)
   const [step, setStep] = useState<FlowStep>('setup')
   const [splitId, setSplitId] = useState<string>(() => createId('split'))
   const [eventName, setEventName] = useState('')
@@ -867,22 +869,6 @@ export function DividirCuentasView({
       setCopied(true)
       setTimeout(() => setCopied(false), 2400)
     }
-  }
-
-  async function handleNativeShare() {
-    if (!whatsappMessage || !finalizedSplit) return
-    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-      try {
-        await navigator.share({
-          title: `VaquitaApp — ${finalizedSplit.eventName}`,
-          text: whatsappMessage,
-        })
-        return
-      } catch {
-        return
-      }
-    }
-    openWhatsAppShare(whatsappMessage)
   }
 
   const handleClearInitialEvento = useCallback(() => {
@@ -2265,9 +2251,14 @@ export function DividirCuentasView({
         </button>
 
         <div className="action-pair">
-          <button type="button" className="btn btn-secondary" onClick={handleNativeShare}>
-            <Share2 size={16} />
-            Compartir
+          <button
+            id="share-receipt-btn"
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => setShowShareModal(true)}
+          >
+            <ReceiptText size={16} />
+            Imagen boleta
           </button>
           <button type="button" className="btn btn-secondary" onClick={handleCopyWhatsApp}>
             {copied ? <Check size={16} /> : <Copy size={16} />}
@@ -2275,6 +2266,15 @@ export function DividirCuentasView({
           </button>
         </div>
       </section>
+
+      {showShareModal && finalizedSplit && (
+        <ShareReceiptModal
+          title={finalizedSplit.eventName}
+          payload={{ kind: 'split', split: finalizedSplit }}
+          whatsappText={whatsappMessage}
+          onClose={() => setShowShareModal(false)}
+        />
+      )}
 
       <div className="action-pair">
         {savedMyDebtsCount > 0 && savedDebtorsCount === 0 ? (

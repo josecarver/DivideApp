@@ -3025,6 +3025,82 @@ button:disabled {
   color: #ffffff;
 }
 
+/* ==========================================================================
+   Share Receipt Image Modal
+   ========================================================================== */
+
+.share-receipt-sheet {
+  max-height: 90dvh;
+}
+
+.share-receipt-body {
+  padding: 12px 14px calc(var(--safe-bottom) + 14px);
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  overflow-y: auto;
+}
+
+.receipt-preview-stage {
+  max-height: 46dvh;
+  overflow-y: auto;
+  border-radius: var(--radius-md);
+  background: #ecece7;
+  border: 1px solid var(--border-subtle);
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 6px;
+}
+
+[data-theme='dark'] .receipt-preview-stage {
+  background: #1a2028;
+}
+
+.receipt-preview-img {
+  display: block;
+  width: 100%;
+  max-width: 310px;
+  height: auto;
+  border-radius: 8px;
+}
+
+.receipt-preview-loading {
+  padding: 36px 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.share-notice-pill {
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--success-soft);
+  color: var(--success);
+  font-size: 0.77rem;
+  font-weight: 700;
+}
+
+.share-actions-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.share-secondary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+
 
 
 

@@ -29,12 +29,14 @@ import {
   splitPendingTotals,
   toggleInstallmentOnEntry,
 } from '../utils/installments'
+import type { ReceiptSharePayload } from '../utils/receiptImage'
 import {
   buildBankDetailsWhatsAppMessage,
   buildDebtorReminderMessage,
   openWhatsAppShare,
 } from '../utils/whatsapp'
 import { CowMascot } from './CowMascot'
+import { ShareReceiptModal } from './ShareReceiptModal'
 
 type PanelTab = 'pending' | 'history'
 type SourceFilter = 'all' | 'splits' | 'manual'
@@ -155,6 +157,11 @@ export function DeudoresView({
   const [bankDetails, setBankDetails] = useState<BankDetails>(() => storageService.getBankDetails())
   const [showBankModal, setShowBankModal] = useState(false)
   const [bankDraft, setBankDraft] = useState<BankDetails>(bankDetails)
+  const [shareTarget, setShareTarget] = useState<{
+    title: string
+    payload: ReceiptSharePayload
+    whatsappText: string
+  } | null>(null)
 
   useEffect(() => {
     setPartialDebtId(null)
@@ -806,7 +813,19 @@ export function DeudoresView({
               type="button"
               className="btn btn-whatsapp btn-sm"
               style={{ minHeight: 34, fontSize: '0.81rem' }}
-              onClick={() => openWhatsAppShare(reminderMessage)}
+              onClick={() =>
+                setShareTarget({
+                  title: `Cobro · ${activePersonGroup.personName}`,
+                  payload: {
+                    kind: 'debtor',
+                    personName: activePersonGroup.personName,
+                    debts: activePersonGroup.debts,
+                    bankDetails,
+                    isPaid: false,
+                  },
+                  whatsappText: reminderMessage,
+                })
+              }
             >
               <Share2 size={13} />
               Cobrar
@@ -1088,6 +1107,15 @@ export function DeudoresView({
             )
           })}
         </div>
+
+        {shareTarget && (
+          <ShareReceiptModal
+            title={shareTarget.title}
+            payload={shareTarget.payload}
+            whatsappText={shareTarget.whatsappText}
+            onClose={() => setShareTarget(null)}
+          />
+        )}
 
         {feedbackToast && (
           <div className={`floating-toast ${toastVisible ? 'is-visible' : ''}`} role="status">
@@ -1734,6 +1762,25 @@ export function DeudoresView({
                   </button>
                   <button
                     type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() =>
+                      setShareTarget({
+                        title: `Pagado · ${entry.personName}`,
+                        payload: {
+                          kind: 'debtor',
+                          personName: entry.personName,
+                          debts: [entry],
+                          isPaid: true,
+                        },
+                        whatsappText: `✅ *Comprobante de pago — VaquitaApp*\n\n${entry.personName} · ${entry.eventName}: *${formatCLP(entry.amount)}* (Pagado)`,
+                      })
+                    }
+                  >
+                    <Share2 size={13} />
+                    Comprobante
+                  </button>
+                  <button
+                    type="button"
                     className="icon-action-btn is-danger"
                     style={{ marginLeft: 'auto' }}
                     onClick={() => handleDeleteEntry(entry.id)}
@@ -1837,6 +1884,15 @@ export function DeudoresView({
             </form>
           </div>
         </div>
+      )}
+
+      {shareTarget && (
+        <ShareReceiptModal
+          title={shareTarget.title}
+          payload={shareTarget.payload}
+          whatsappText={shareTarget.whatsappText}
+          onClose={() => setShareTarget(null)}
+        />
       )}
 
       {feedbackToast && (
