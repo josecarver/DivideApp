@@ -171,12 +171,22 @@ export function buildWhatsAppSummary(split: SavedSplit): string {
     lines.push('')
     lines.push('🛒 *Compras del evento:*')
     for (const exp of split.eventExpenses) {
-      const payerName = personById.get(exp.paidByPersonId) ?? 'Alguien'
-      const scope =
-        exp.splitAmongIds.length === split.people.length
+      const customPayerNames = exp.customPayers
+        ? Object.entries(exp.customPayers)
+            .filter(([, amt]) => amt > 0)
+            .map(([pid]) => personById.get(pid) ?? 'Alguien')
+        : []
+      const payerText =
+        customPayerNames.length > 1
+          ? `pagaron ${customPayerNames.join(', ')}`
+          : `pagó ${personById.get(exp.paidByPersonId) ?? 'Alguien'}`
+      const isFromBoleta = Boolean(exp.customShares && Object.keys(exp.customShares).length > 0)
+      const scope = isFromBoleta
+        ? 'según boleta'
+        : exp.splitAmongIds.length === split.people.length
           ? 'todos'
           : `${exp.splitAmongIds.length} pers.`
-      lines.push(`• ${exp.description}: *${formatCLP(exp.amount)}* _(pagó ${payerName} · ${scope})_`)
+      lines.push(`• ${exp.description}: *${formatCLP(exp.amount)}* _(${payerText} · ${scope})_`)
     }
     lines.push('')
     lines.push('📊 *Balance por persona:*')

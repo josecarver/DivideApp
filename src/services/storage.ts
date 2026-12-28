@@ -29,6 +29,7 @@ export interface StorageAdapter {
   getMyDebts(): MyDebtEntry[]
   addMyDebtsFromSplit(split: SavedSplit): MyDebtEntry[]
   saveMyDebts(entries: MyDebtEntry[]): void
+  removeDebtsForSplit(splitId: string): { debtors: DebtorEntry[]; myDebts: MyDebtEntry[] }
 
   getBankDetails(): BankDetails
   saveBankDetails(details: BankDetails): void
@@ -395,6 +396,14 @@ class LocalStorageAdapter implements StorageAdapter {
     const merged = [...newEntries, ...withoutSameSplit]
     this.saveMyDebts(merged)
     return merged
+  }
+
+  removeDebtsForSplit(splitId: string): { debtors: DebtorEntry[]; myDebts: MyDebtEntry[] } {
+    const nextDebtors = this.getDebtors().filter((entry) => entry.splitId !== splitId)
+    const nextMyDebts = this.getMyDebts().filter((entry) => entry.splitId !== splitId)
+    this.saveDebtors(nextDebtors)
+    this.saveMyDebts(nextMyDebts)
+    return { debtors: nextDebtors, myDebts: nextMyDebts }
   }
 
   getBankDetails(): BankDetails {

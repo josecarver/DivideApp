@@ -371,13 +371,67 @@ export function calculateEventBalance(params: {
 
   for (const exp of expenses) {
     const cleanAmt = Math.max(0, Math.round(exp.amount))
-    if (cleanAmt <= 0 || !shareMap.has(exp.paidByPersonId)) continue
+    if (cleanAmt <= 0) continue
+
+    const hasCustomPayers =
+      exp.customPayers && Object.keys(exp.customPayers).length > 0
+    const hasCustomShares =
+      exp.customShares && Object.keys(exp.customShares).length > 0
+
+    if (!hasCustomPayers && !shareMap.has(exp.paidByPersonId)) continue
+
+    if (hasCustomShares && exp.customShares) {
+      const validCustomEntries = Object.entries(exp.customShares).filter(
+        ([pid, amt]) => shareMap.has(pid) && Math.round(amt) > 0
+      )
+      if (validCustomEntries.length === 0) continue
+
+      const customSum = validCustomEntries.reduce((acc, [, amt]) => acc + Math.round(amt), 0)
+      grandTotal += customSum
+
+      if (hasCustomPayers && exp.customPayers) {
+        for (const [pid, pAmt] of Object.entries(exp.customPayers)) {
+          const cleanP = Math.max(0, Math.round(pAmt))
+          if (cleanP > 0 && shareMap.has(pid)) {
+            paidMap.set(pid, (paidMap.get(pid) ?? 0) + cleanP)
+          }
+        }
+      } else if (shareMap.has(exp.paidByPersonId)) {
+        paidMap.set(exp.paidByPersonId, (paidMap.get(exp.paidByPersonId) ?? 0) + customSum)
+      }
+
+      const sharerCount = validCustomEntries.length
+      for (const [pid, rawPortion] of validCustomEntries) {
+        const entry = shareMap.get(pid)
+        if (!entry) continue
+        const portion = Math.round(rawPortion)
+        entry.subtotal += portion
+        entry.total += portion
+        entry.items.push({
+          itemId: exp.id,
+          name: exp.description,
+          fullAmount: customSum,
+          shareAmount: portion,
+          sharedWithCount: sharerCount > 1 ? 1 : 1,
+        })
+      }
+      continue
+    }
 
     const validSharers = exp.splitAmongIds.filter((pid) => shareMap.has(pid))
     if (validSharers.length === 0) continue
 
     grandTotal += cleanAmt
-    paidMap.set(exp.paidByPersonId, (paidMap.get(exp.paidByPersonId) ?? 0) + cleanAmt)
+    if (hasCustomPayers && exp.customPayers) {
+      for (const [pid, pAmt] of Object.entries(exp.customPayers)) {
+        const cleanP = Math.max(0, Math.round(pAmt))
+        if (cleanP > 0 && shareMap.has(pid)) {
+          paidMap.set(pid, (paidMap.get(pid) ?? 0) + cleanP)
+        }
+      }
+    } else {
+      paidMap.set(exp.paidByPersonId, (paidMap.get(exp.paidByPersonId) ?? 0) + cleanAmt)
+    }
 
     const count = validSharers.length
     const base = Math.floor(cleanAmt / count)

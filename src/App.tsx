@@ -6,8 +6,9 @@ import { DividirCuentasView } from './components/DividirCuentasView'
 import { MisDeudasView } from './components/MisDeudasView'
 import { storageService } from './services/storage'
 import type { DebtorEntry, MyDebtEntry, SavedSplit, TabId, ThemeMode } from './types/models'
+import { isEventActive, mergeBoletaIntoEvent } from './utils/eventMerge'
 
-const APP_VERSION = '1.3'
+const APP_VERSION = '1.4'
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>('split')
@@ -88,6 +89,36 @@ export function App() {
     setSavedSplits(updatedSplits)
   }
 
+  function handleMergeBoletaToEvent(params: {
+    boleta: SavedSplit
+    targetEventId?: string | null
+    newEventName?: string
+  }): SavedSplit {
+    const targetEvent = params.targetEventId
+      ? savedSplits.find((s) => s.id === params.targetEventId && s.kind === 'evento') ?? null
+      : null
+
+    const mergedEvent = mergeBoletaIntoEvent({
+      boleta: params.boleta,
+      targetEvent,
+      newEventName: params.newEventName,
+    })
+
+    // Remove the standalone Boleta & its standalone debts so nothing is double-counted
+    storageService.deleteSplit(params.boleta.id)
+    storageService.removeDebtsForSplit(params.boleta.id)
+
+    // Save the updated/new Event and refresh consolidated debtors & myDebts
+    const updatedSplits = storageService.saveSplit(mergedEvent)
+    const updatedDebtors = storageService.addDebtorsFromSplit(mergedEvent)
+    const updatedMyDebts = storageService.addMyDebtsFromSplit(mergedEvent)
+
+    setSavedSplits(updatedSplits)
+    setDebtors(updatedDebtors)
+    setMyDebts(updatedMyDebts)
+    return mergedEvent
+  }
+
   function handleDebtorsChange(next: DebtorEntry[]) {
     storageService.saveDebtors(next)
     setDebtors(next)
@@ -97,6 +128,10 @@ export function App() {
     storageService.saveMyDebts(next)
     setMyDebts(next)
   }
+
+  const allEvents = savedSplits.filter((s) => s.kind === 'evento')
+  const activeEvents = allEvents.filter((s) => isEventActive(s, debtors, myDebts))
+  const closedEventsCount = allEvents.length - activeEvents.length
 
   const pendingDebtorsCount = new Set(
     debtors.filter((d) => d.status !== 'paid' && d.amount - d.paidAmount > 0).map((d) => d.personKey)
@@ -148,8 +183,11 @@ export function App() {
           <div style={{ display: activeTab === 'split' ? 'contents' : 'none' }}>
             <DividirCuentasView
               savedSplits={savedSplits}
+              activeEvents={activeEvents}
+              closedEventsCount={closedEventsCount}
               onSplitConfirmed={handleSplitConfirmed}
               onDeleteSplit={handleDeleteSplit}
+              onMergeBoletaToEvent={handleMergeBoletaToEvent}
               onGoToDebtors={() => setActiveTab('debtors')}
               onGoToMyDebts={() => setActiveTab('my-debts')}
             />

@@ -13,10 +13,16 @@ export interface EventExpense {
   description: string
   /** Amount in integer CLP */
   amount: number
-  /** Participant ID who paid this purchase */
+  /** Participant ID who paid this purchase (primary payer) */
   paidByPersonId: string
   /** Participant IDs who share the cost of this purchase */
   splitAmongIds: string[]
+  /** Exact per-person consumption map (personId -> CLP) when imported from a Boleta */
+  customShares?: Record<string, number>
+  /** Multi-payer contribution map (personId -> CLP) when imported from a multi-payer Boleta */
+  customPayers?: Record<string, number>
+  /** Original Boleta split ID when merged into this event */
+  sourceBoletaId?: string
 }
 
 export interface Person {

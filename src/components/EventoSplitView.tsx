@@ -243,17 +243,23 @@ export function EventoSplitView({
 
     if (editingExpenseId) {
       setExpenses((prev) =>
-        prev.map((exp) =>
-          exp.id === editingExpenseId
-            ? {
-                ...exp,
-                description: cleanDesc,
-                amount: draftAmount,
-                paidByPersonId: effectiveDraftPaidBy,
-                splitAmongIds: [...effectiveDraftSplitAmong],
-              }
-            : exp
-        )
+        prev.map((exp) => {
+          if (exp.id !== editingExpenseId) return exp
+          const sameSplit =
+            exp.amount === draftAmount &&
+            exp.paidByPersonId === effectiveDraftPaidBy &&
+            exp.splitAmongIds.length === effectiveDraftSplitAmong.length &&
+            exp.splitAmongIds.every((id) => effectiveDraftSplitAmong.includes(id))
+          return {
+            ...exp,
+            description: cleanDesc,
+            amount: draftAmount,
+            paidByPersonId: effectiveDraftPaidBy,
+            splitAmongIds: [...effectiveDraftSplitAmong],
+            customShares: sameSplit ? exp.customShares : undefined,
+            customPayers: sameSplit ? exp.customPayers : undefined,
+          }
+        })
       )
     } else {
       const nextExpense: EventExpense = {
@@ -772,25 +778,37 @@ export function EventoSplitView({
             <>
               <div className="expense-list" aria-label="Compras registradas">
                 {expenses.map((exp) => {
+                  const isFromBoleta = Boolean(exp.customShares && Object.keys(exp.customShares).length > 0)
                   const payer = personById.get(exp.paidByPersonId)
+                  const customPayerNames = exp.customPayers
+                    ? Object.entries(exp.customPayers)
+                        .filter(([, amt]) => amt > 0)
+                        .map(([pid]) => personById.get(pid) ?? 'Alguien')
+                    : []
+                  const payerLabel =
+                    customPayerNames.length > 1
+                      ? `Pagaron ${customPayerNames.join(', ')}`
+                      : `Pagó ${payer?.name ?? 'Alguien'}`
                   const allIncluded = exp.splitAmongIds.length === people.length
                   const excludedNames = allIncluded
                     ? []
                     : people
                         .filter((p) => !exp.splitAmongIds.includes(p.id))
                         .map((p) => p.name)
-                  const splitLabel = allIncluded
-                    ? `Todos (${people.length})`
-                    : excludedNames.length === 1
-                      ? `Todos menos ${excludedNames[0]}`
-                      : `${exp.splitAmongIds.length} personas`
+                  const splitLabel = isFromBoleta
+                    ? `Boleta · ${exp.splitAmongIds.length} pers.`
+                    : allIncluded
+                      ? `Todos (${people.length})`
+                      : excludedNames.length === 1
+                        ? `Todos menos ${excludedNames[0]}`
+                        : `${exp.splitAmongIds.length} personas`
 
                   return (
                     <div key={exp.id} className="expense-card">
                       <div className="expense-card-info">
                         <span className="expense-card-title">{exp.description}</span>
                         <span className="expense-card-meta">
-                          Pagó <strong>{payer?.name ?? 'Alguien'}</strong> · {splitLabel}
+                          <strong>{payerLabel}</strong> · {splitLabel}
                         </span>
                       </div>
                       <div className="expense-card-right">

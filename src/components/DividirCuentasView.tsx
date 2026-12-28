@@ -53,8 +53,15 @@ type FlowStep = 'setup' | 'assign' | 'preview' | 'done' | 'history'
 
 interface DividirCuentasViewProps {
   savedSplits: SavedSplit[]
+  activeEvents: SavedSplit[]
+  closedEventsCount: number
   onSplitConfirmed: (split: SavedSplit) => void
   onDeleteSplit: (splitId: string) => void
+  onMergeBoletaToEvent: (params: {
+    boleta: SavedSplit
+    targetEventId?: string | null
+    newEventName?: string
+  }) => SavedSplit
   onGoToDebtors: () => void
   onGoToMyDebts: () => void
 }
@@ -79,8 +86,11 @@ function distributeEqually(ids: string[], total: number): Record<string, number>
 
 export function DividirCuentasView({
   savedSplits,
+  activeEvents,
+  closedEventsCount,
   onSplitConfirmed,
   onDeleteSplit,
+  onMergeBoletaToEvent,
   onGoToDebtors,
   onGoToMyDebts,
 }: DividirCuentasViewProps) {
@@ -90,6 +100,8 @@ export function DividirCuentasView({
   const [editingHistoryId, setEditingHistoryId] = useState<string | null>(null)
   const [editingOriginalDateISO, setEditingOriginalDateISO] = useState<string | null>(null)
   const [historyReturnId, setHistoryReturnId] = useState<string | null>(null)
+  const [showAddToEventModal, setShowAddToEventModal] = useState(false)
+  const [newEventNameDraft, setNewEventNameDraft] = useState('')
   const [step, setStep] = useState<FlowStep>('setup')
   const [splitId, setSplitId] = useState<string>(() => createId('split'))
   const [eventName, setEventName] = useState('')
@@ -625,9 +637,48 @@ export function DividirCuentasView({
     setStep('history')
   }
 
+  function handleOpenAddToEventModal() {
+    if (!validateSetup()) return
+    if (splitMode === 'by_item' && unassignedItemsCount > 0) {
+      setValidationError(
+        `Hay ${unassignedItemsCount} ${
+          unassignedItemsCount === 1 ? 'producto sin asignar' : 'productos sin asignar'
+        }. Toca "Editar lo que pidió cada uno" para asignarlo antes de sumar la boleta a un evento.`
+      )
+      return
+    }
+    if (!isPaidBalanced) {
+      setValidationError(
+        `El total cambió a ${formatCLP(calc.grandTotal)}. Ajusta cuánto pagó cada persona antes de sumar a un evento.`
+      )
+      setStep('preview')
+      return
+    }
+    setValidationError(null)
+    setNewEventNameDraft('')
+    setShowAddToEventModal(true)
+  }
+
+  function handleConfirmMergeToEvent(targetEventId?: string | null, newName?: string) {
+    const finalizedBoleta = buildFinalizedBoleta()
+    const mergedEvent = onMergeBoletaToEvent({
+      boleta: finalizedBoleta,
+      targetEventId: targetEventId ?? null,
+      newEventName: newName,
+    })
+    setShowAddToEventModal(false)
+    setNewEventNameDraft('')
+    clearBoletaForm()
+    setEditingHistoryId(null)
+    setEditingOriginalDateISO(null)
+    setHistoryReturnId(mergedEvent.id)
+    setStep('history')
+  }
+
   function handleCancelHistoryEdit() {
     const returnId = editingHistoryId
     clearBoletaForm()
+    setShowAddToEventModal(false)
     setEditingEventoSplit(null)
     setEditingHistoryId(null)
     setEditingOriginalDateISO(null)
@@ -1388,6 +1439,17 @@ export function DividirCuentasView({
                 Guardar cambios
               </button>
             </div>
+
+            <button
+              id="boleta-add-to-event-btn"
+              type="button"
+              className="merge-event-btn"
+              onClick={handleOpenAddToEventModal}
+            >
+              <CalendarRange size={15} />
+              <span>Sumar a un evento</span>
+            </button>
+
             <div className="edit-history-alt-links">
               <button
                 id="go-to-divide-btn"
@@ -1408,6 +1470,116 @@ export function DividirCuentasView({
                 <span>Cambiar a que todos pagaremos por igual</span>
               </button>
             </div>
+
+            {showAddToEventModal && (
+              <div
+                className="modal-backdrop"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Sumar boleta a un evento"
+                onClick={() => setShowAddToEventModal(false)}
+              >
+                <div className="modal-sheet" onClick={(e) => e.stopPropagation()}>
+                  <div className="modal-header">
+                    <span className="section-title">Sumar a un evento</span>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() => setShowAddToEventModal(false)}
+                    >
+                      Cerrar
+                    </button>
+                  </div>
+
+                  <div className="bank-modal-form">
+                    <div className="merge-event-summary">
+                      <div className="merge-event-summary-top">
+                        <span>{eventName.trim() || 'Boleta'}</span>
+                        <span className="tabular">{formatCLP(calc.grandTotal)}</span>
+                      </div>
+                      <span className="payer-hint" style={{ margin: 0 }}>
+                        Mantiene lo que consumió cada persona y se integra al balance del evento sin
+                        duplicar deudas.
+                      </span>
+                    </div>
+
+                    {activeEvents.length > 0 ? (
+                      <>
+                        <span className="expense-sub-label">Eventos activos</span>
+                        <div className="merge-event-list">
+                          {activeEvents.map((ev) => {
+                            const expCount = (ev.eventExpenses ?? []).length
+                            return (
+                              <button
+                                key={ev.id}
+                                type="button"
+                                className="merge-event-option"
+                                onClick={() => handleConfirmMergeToEvent(ev.id)}
+                              >
+                                <div className="person-share-identity" style={{ flex: 1, minWidth: 0 }}>
+                                  <span className="history-kind-icon is-evento" aria-hidden="true">
+                                    <CalendarRange size={15} />
+                                  </span>
+                                  <div style={{ minWidth: 0 }}>
+                                    <div className="person-share-name">{ev.eventName}</div>
+                                    <div className="debtor-card-sub tabular">
+                                      {expCount} {expCount === 1 ? 'compra' : 'compras'} ·{' '}
+                                      {ev.people.length} pers.
+                                    </div>
+                                  </div>
+                                </div>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                                  <span className="tabular" style={{ fontWeight: 750, fontSize: '0.9rem' }}>
+                                    {formatCLP(ev.grandTotal)}
+                                  </span>
+                                  <Plus size={15} style={{ color: 'var(--accent-ink)' }} />
+                                </div>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="payer-hint" style={{ margin: 0 }}>
+                        {closedEventsCount > 0
+                          ? 'No tienes eventos activos. Los eventos anteriores ya están cerrados porque todos pagaron.'
+                          : 'Aún no tienes eventos activos. Puedes crear uno nuevo abajo.'}
+                      </p>
+                    )}
+
+                    <div className="merge-divider">o crear uno nuevo</div>
+
+                    <form
+                      style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        if (!newEventNameDraft.trim()) return
+                        handleConfirmMergeToEvent(null, newEventNameDraft.trim())
+                      }}
+                    >
+                      <input
+                        id="new-event-merge-name"
+                        type="text"
+                        className="field-input"
+                        placeholder="Nombre del nuevo evento (ej: Asado sábado, Viaje…)"
+                        value={newEventNameDraft}
+                        onChange={(e) => setNewEventNameDraft(e.target.value)}
+                        autoComplete="off"
+                      />
+                      <button
+                        id="confirm-create-merge-event-btn"
+                        type="submit"
+                        className="btn btn-primary btn-block"
+                        disabled={!newEventNameDraft.trim()}
+                      >
+                        <Plus size={16} />
+                        Crear evento y sumar
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              </div>
+            )}
           </>
         ) : (
           <>
