@@ -6,6 +6,7 @@ import {
   isInstallmentDebt,
   splitPendingTotals,
 } from './installments'
+import type { SettleUpCalculation } from './settleUp'
 
 export type ReceiptSharePayload =
   | {
@@ -24,6 +25,11 @@ export type ReceiptSharePayload =
       personName: string
       debts: MyDebtEntry[]
       isPaid: boolean
+    }
+  | {
+      kind: 'settle-up'
+      calculation: SettleUpCalculation
+      isPaid?: boolean
     }
 
 export interface GeneratedReceiptImage {
@@ -380,6 +386,86 @@ export function buildReceiptDocument(payload: ReceiptSharePayload): ReceiptDocum
       paidDateLabel: isPaid ? formatReceiptDate(latestPaidISO ?? new Date().toISOString()) : undefined,
       lines,
       filename: slugifyFilename(`${isPaid ? 'pagado' : 'cobro'}-${payload.personName}`),
+    }
+  }
+
+  if (payload.kind === 'settle-up') {
+    const { calculation: calc, isPaid = false } = payload
+    const firstName = calc.personName.trim().split(/\s+/)[0] || calc.personName
+
+    if (calc.includedDebtorEntries.length > 0) {
+      lines.push({ type: 'section', left: `TE DEBE (${formatCLP(calc.theyOweMe)})` })
+      for (const d of calc.includedDebtorEntries) {
+        const rem = Math.max(0, d.amount - d.paidAmount)
+        lines.push({
+          type: 'item',
+          left: d.eventName,
+          right: formatCLP(rem),
+          bold: true,
+        })
+        lines.push({
+          type: 'subitem',
+          left: formatReceiptDate(d.dateISO),
+        })
+      }
+      lines.push({ type: 'divider' })
+    }
+
+    if (calc.myDebtEntries.length > 0) {
+      lines.push({ type: 'section', left: `LE DEBES (${formatCLP(calc.iOweThem)})` })
+      for (const m of calc.myDebtEntries) {
+        const rem = Math.max(0, m.amount - m.paidAmount)
+        lines.push({
+          type: 'item',
+          left: m.eventName,
+          right: formatCLP(rem),
+          bold: true,
+        })
+        lines.push({
+          type: 'subitem',
+          left: formatReceiptDate(m.dateISO),
+        })
+      }
+      lines.push({ type: 'divider' })
+    }
+
+    lines.push({ type: 'kv', left: `${firstName} te debe`, right: formatCLP(calc.theyOweMe) })
+    lines.push({ type: 'kv', left: `Tú le debes`, right: `-${formatCLP(calc.iOweThem)}` })
+
+    const totalLabel =
+      calc.direction === 'they_pay_me'
+        ? `${firstName.toUpperCase()} TE PAGA`
+        : calc.direction === 'i_pay_them'
+          ? `TÚ LE PAGAS`
+          : 'QUEDAN A MANO'
+
+    lines.push({
+      type: 'total',
+      left: totalLabel,
+      right: formatCLP(calc.absNet),
+      accent:
+        calc.direction === 'they_pay_me' || calc.direction === 'even'
+          ? 'success'
+          : 'danger',
+    })
+
+    if (calc.theyOweMeCuotasExcluded > 0) {
+      lines.push({
+        type: 'cuotas-total',
+        left: 'CUOTAS APARTE',
+        right: formatCLP(calc.theyOweMeCuotasExcluded),
+      })
+    }
+
+    return {
+      badge: 'PONERSE AL DÍA',
+      title: calc.personName,
+      subtitle: 'Cruce entre Deudores y Mis deudas',
+      dateLabel: formatReceiptDate(new Date().toISOString()),
+      isPaid,
+      paidDateLabel: isPaid ? formatReceiptDate(new Date().toISOString()) : undefined,
+      lines,
+      filename: slugifyFilename(`ponerse-al-dia-${calc.personName}`),
     }
   }
 

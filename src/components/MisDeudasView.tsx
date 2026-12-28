@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertCircle,
   ArrowLeft,
+  ArrowLeftRight,
   Calendar,
   Check,
   CheckCircle2,
@@ -25,15 +26,18 @@ import {
   normalizeName,
   storageService,
 } from '../services/storage'
-import type { BankDetails, CreditorBankMap, MyDebtEntry } from '../types/models'
+import type { BankDetails, CreditorBankMap, DebtorEntry, MyDebtEntry } from '../types/models'
 import { formatCLP, formatCLPNumber, parseCLP } from '../utils/currency'
+import { isInstallmentDebt } from '../utils/installments'
 import type { ReceiptSharePayload } from '../utils/receiptImage'
+import { buildSettleUpDirectory } from '../utils/settleUp'
 import {
   buildPaymentNoticeMessage,
   copyToClipboard,
   formatCreditorBankCopyText,
 } from '../utils/whatsapp'
 import { CowMascot } from './CowMascot'
+import { PonerseAlDiaView } from './PonerseAlDiaView'
 import { ShareReceiptModal } from './ShareReceiptModal'
 
 type PanelTab = 'pending' | 'history'
@@ -69,12 +73,17 @@ interface DisambiguationCandidate {
 
 interface MisDeudasViewProps {
   myDebts: MyDebtEntry[]
+  debtors: DebtorEntry[]
   selectedPersonKey: string | null
   onSelectPersonKey: (
     key: string | null,
     mode?: 'push' | 'back' | 'silentPop' | 'replace'
   ) => void
   onMyDebtsChange: (next: MyDebtEntry[]) => void
+  onDebtorsChange: (next: DebtorEntry[]) => void
+  showSettleUp: boolean
+  onOpenSettleUp: () => void
+  onCloseSettleUp: () => void
 }
 
 function getInitials(name: string): string {
@@ -126,9 +135,14 @@ function hasAnyBankField(d?: BankDetails): boolean {
 
 export function MisDeudasView({
   myDebts,
+  debtors,
   selectedPersonKey,
   onSelectPersonKey,
   onMyDebtsChange,
+  onDebtorsChange,
+  showSettleUp,
+  onOpenSettleUp,
+  onCloseSettleUp,
 }: MisDeudasViewProps) {
   const [panelTab, setPanelTab] = useState<PanelTab>('pending')
   const [searchQuery, setSearchQuery] = useState('')
@@ -136,6 +150,11 @@ export function MisDeudasView({
   const [sortBy, setSortBy] = useState<SortOption>('amount')
   const [showSearch, setShowSearch] = useState(false)
   const [showFiltersPopover, setShowFiltersPopover] = useState(false)
+
+  const crossedPeopleCount = useMemo(
+    () => buildSettleUpDirectory(debtors, myDebts).filter((p) => p.hasBothSides).length,
+    [debtors, myDebts]
+  )
 
   // Collapsible "Nueva deuda" drawer
   const [showAddForm, setShowAddForm] = useState(false)
@@ -770,6 +789,72 @@ export function MisDeudasView({
     showToast('Deuda actualizada')
   }
 
+  function handleSettleUpMarkPaid(params: {
+    personName: string
+    debtorIds: string[]
+    myDebtIds: string[]
+  }) {
+    const nowISO = new Date().toISOString()
+
+    if (params.debtorIds.length > 0) {
+      const idSet = new Set(params.debtorIds)
+      const nextDebtors = debtors.map((entry) => {
+        if (!idSet.has(entry.id)) return entry
+        const totalInstallments = isInstallmentDebt(entry) ? entry.installmentsTotal : undefined
+        return {
+          ...entry,
+          paidAmount: entry.amount,
+          status: 'paid' as const,
+          paidAtISO: nowISO,
+          ...(totalInstallments
+            ? { installmentsPaid: Array.from({ length: totalInstallments }, (_, i) => i + 1) }
+            : {}),
+        }
+      })
+      onDebtorsChange(nextDebtors)
+    }
+
+    if (params.myDebtIds.length > 0) {
+      const idSet = new Set(params.myDebtIds)
+      const nextMyDebts = myDebts.map((entry) =>
+        idSet.has(entry.id)
+          ? {
+              ...entry,
+              paidAmount: entry.amount,
+              status: 'paid' as const,
+              paidAtISO: nowISO,
+            }
+          : entry
+      )
+      onMyDebtsChange(nextMyDebts)
+    }
+
+    showToast(`¡Cuentas al día con ${params.personName}!`)
+  }
+
+  // ========================================================================
+  // PONERSE AL DÍA VIEW (Cross-balance between Deudores and Mis deudas)
+  // ========================================================================
+  if (showSettleUp) {
+    return (
+      <>
+        <PonerseAlDiaView
+          debtors={debtors}
+          myDebts={myDebts}
+          onBack={onCloseSettleUp}
+          onSettleAll={handleSettleUpMarkPaid}
+        />
+
+        {feedbackToast && (
+          <div className={`floating-toast ${toastVisible ? 'is-visible' : ''}`} role="status">
+            <Check size={14} strokeWidth={2.8} />
+            <span>{feedbackToast}</span>
+          </div>
+        )}
+      </>
+    )
+  }
+
   // ========================================================================
   // PERSON DETAIL VIEW (Simplified & Clean — mirror of Deudores)
   // ========================================================================
@@ -1201,6 +1286,18 @@ export function MisDeudasView({
     <>
       <div className="page-intro">
         <h1 className="page-title">Mis deudas</h1>
+        <button
+          id="open-settle-up-btn"
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={onOpenSettleUp}
+        >
+          <ArrowLeftRight size={14} />
+          Ponerse al día
+          {crossedPeopleCount > 0 && (
+            <span className="tab-count-pill tabular">{crossedPeopleCount}</span>
+          )}
+        </button>
       </div>
 
       {/* Total Por Pagar Hero */}

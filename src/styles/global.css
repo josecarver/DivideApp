@@ -3100,6 +3100,169 @@ button:disabled {
   gap: 7px;
 }
 
+/* ==========================================================================
+   Ponerse al día (Cross-debt settlement in Mis deudas)
+   ========================================================================== */
+
+.settle-suggestions-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 2px;
+}
+
+.quick-pill.is-crossed {
+  border-color: var(--accent-soft-strong);
+  background: var(--accent-soft);
+}
+
+.settle-verdict-card {
+  gap: 10px;
+}
+
+.settle-verdict-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.settle-verdict-tag {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-secondary);
+  line-height: 1.25;
+}
+
+.settle-verdict-amount {
+  font-size: 1.72rem;
+  font-weight: 850;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  margin-top: 2px;
+}
+
+.settle-verdict-card.is-credit .settle-verdict-amount {
+  color: var(--success);
+}
+
+.settle-verdict-card.is-debt .settle-verdict-amount {
+  color: var(--warning);
+}
+
+.settle-verdict-card.is-even .settle-verdict-amount {
+  color: var(--accent-ink);
+}
+
+.settle-equation-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-subtle);
+  border: 1px solid var(--border-subtle);
+}
+
+.settle-eq-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.settle-eq-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.68rem;
+  font-weight: 650;
+  color: var(--ink-tertiary);
+}
+
+.settle-eq-val {
+  font-size: 0.84rem;
+  font-weight: 750;
+  color: var(--ink-primary);
+}
+
+.settle-eq-val.is-credit {
+  color: var(--success);
+}
+
+.settle-eq-val.is-debt {
+  color: var(--warning);
+}
+
+.settle-eq-op {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--ink-tertiary);
+}
+
+.settle-cuotas-pill {
+  width: 100%;
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-subtle);
+  color: var(--cuotas);
+  font-size: 0.75rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.settle-cuotas-pill.is-on {
+  border-color: var(--cuotas);
+  background: var(--cuotas-soft);
+}
+
+.settle-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.settle-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.settle-line:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.settle-line-title {
+  font-size: 0.86rem;
+  font-weight: 650;
+  color: var(--ink-primary);
+}
+
+.settle-line-sub {
+  font-size: 0.71rem;
+  color: var(--ink-tertiary);
+}
+
+.settle-line-amt {
+  font-size: 0.9rem;
+  font-weight: 750;
+  color: var(--ink-primary);
+  flex-shrink: 0;
+}
+
+
 
 
 

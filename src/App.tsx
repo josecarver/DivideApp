@@ -10,7 +10,7 @@ import { storageService } from './services/storage'
 import type { DebtorEntry, MyDebtEntry, SavedSplit, TabId, ThemeMode } from './types/models'
 import { isEventActive, mergeBoletaIntoEvent } from './utils/eventMerge'
 
-const APP_VERSION = '1.10'
+const APP_VERSION = '1.11'
 
 export type PersonSelectionMode = 'push' | 'back' | 'silentPop' | 'replace'
 
@@ -19,6 +19,7 @@ function AppContent() {
   const [activeTab, setActiveTab] = useState<TabId>('debtors')
   const [selectedDebtorKey, setSelectedDebtorKey] = useState<string | null>(null)
   const [selectedMyDebtKey, setSelectedMyDebtKey] = useState<string | null>(null)
+  const [showSettleUp, setShowSettleUp] = useState(false)
   const [theme, setTheme] = useState<ThemeMode>(() => storageService.getTheme())
   const [themeExpanded, setThemeExpanded] = useState(true)
   const [debtors, setDebtors] = useState<DebtorEntry[]>(() => storageService.getDebtors())
@@ -71,9 +72,11 @@ function AppContent() {
 
   function handleNavigateTab(nextTab: TabId) {
     if (nextTab === activeTab) {
-      // Tapping the active tab pops back to the tab root if viewing a person detail (iOS tab convention)
+      // Tapping the active tab pops back to the tab root if viewing a sub-screen (iOS tab convention)
       if (nextTab === 'debtors' && selectedDebtorKey) {
         nav.goBack(() => setSelectedDebtorKey(null))
+      } else if (nextTab === 'my-debts' && showSettleUp) {
+        nav.goBack(() => setShowSettleUp(false))
       } else if (nextTab === 'my-debts' && selectedMyDebtKey) {
         nav.goBack(() => setSelectedMyDebtKey(null))
       }
@@ -88,6 +91,20 @@ function AppContent() {
       onLeaveBack: () => setActiveTab(prevTab),
       onEnterForward: () => setActiveTab(nextTab),
     })
+  }
+
+  function handleOpenSettleUp() {
+    setShowSettleUp(true)
+    nav.pushRoute({
+      route: '#my-debts/ponerse-al-dia',
+      label: 'Ponerse al día',
+      onLeaveBack: () => setShowSettleUp(false),
+      onEnterForward: () => setShowSettleUp(true),
+    })
+  }
+
+  function handleCloseSettleUp() {
+    nav.goBack(() => setShowSettleUp(false))
   }
 
   function handleSelectDebtorKey(key: string | null, mode: PersonSelectionMode = 'push') {
@@ -311,9 +328,14 @@ function AppContent() {
           {activeTab === 'my-debts' && (
             <MisDeudasView
               myDebts={myDebts}
+              debtors={debtors}
               selectedPersonKey={selectedMyDebtKey}
               onSelectPersonKey={handleSelectMyDebtKey}
               onMyDebtsChange={handleMyDebtsChange}
+              onDebtorsChange={handleDebtorsChange}
+              showSettleUp={showSettleUp}
+              onOpenSettleUp={handleOpenSettleUp}
+              onCloseSettleUp={handleCloseSettleUp}
             />
           )}
         </main>
