@@ -10,13 +10,13 @@ import { storageService } from './services/storage'
 import type { DebtorEntry, MyDebtEntry, SavedSplit, TabId, ThemeMode } from './types/models'
 import { isEventActive, mergeBoletaIntoEvent } from './utils/eventMerge'
 
-const APP_VERSION = '1.6'
+const APP_VERSION = '1.7'
 
 export type PersonSelectionMode = 'push' | 'back' | 'silentPop' | 'replace'
 
 function AppContent() {
   const nav = useNavigation()
-  const [activeTab, setActiveTab] = useState<TabId>('split')
+  const [activeTab, setActiveTab] = useState<TabId>('debtors')
   const [selectedDebtorKey, setSelectedDebtorKey] = useState<string | null>(null)
   const [selectedMyDebtKey, setSelectedMyDebtKey] = useState<string | null>(null)
   const [theme, setTheme] = useState<ThemeMode>(() => storageService.getTheme())
@@ -365,7 +365,7 @@ function AppContent() {
 
 export function App() {
   return (
-    <NavigationProvider initialRoute="#split">
+    <NavigationProvider initialRoute="#debtors">
       <AppContent />
     </NavigationProvider>
   )
