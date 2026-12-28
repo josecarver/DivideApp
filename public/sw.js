@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vaquita-app-v11'
+const CACHE_NAME = 'vaquita-app-v12'
 const APP_SHELL = [
   './',
   './index.html',
@@ -10,7 +10,18 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => undefined)
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.all(
+          APP_SHELL.map((url) =>
+            fetch(url, { cache: 'no-cache' })
+              .then((res) => (res.ok ? cache.put(url, res) : undefined))
+              .catch(() => undefined)
+          )
+        )
+      )
+      .catch(() => undefined)
   )
   self.skipWaiting()
 })
@@ -31,8 +42,17 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (url.origin !== self.location.origin) return
 
+  const isHtmlNav =
+    request.mode === 'navigate' ||
+    url.pathname.endsWith('/') ||
+    url.pathname.endsWith('/index.html')
+
+  const networkFetch = isHtmlNav
+    ? fetch(request.url, { cache: 'no-cache' })
+    : fetch(request)
+
   event.respondWith(
-    fetch(request)
+    networkFetch
       .then((response) => {
         if (response && response.status === 200 && response.type === 'basic') {
           const copy = response.clone()

@@ -7,7 +7,7 @@ import { MisDeudasView } from './components/MisDeudasView'
 import { storageService } from './services/storage'
 import type { DebtorEntry, MyDebtEntry, SavedSplit, TabId, ThemeMode } from './types/models'
 
-const APP_VERSION = '1.2'
+const APP_VERSION = '1.3'
 
 export function App() {
   const [activeTab, setActiveTab] = useState<TabId>('split')
@@ -58,6 +58,22 @@ export function App() {
     }, 1500)
   }
 
+  async function handleForceCheckUpdate() {
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys()
+        await Promise.all(keys.map((k) => caches.delete(k)))
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations()
+        await Promise.all(regs.map((r) => r.update()))
+      }
+    } catch {
+      // Ignore cache clear errors
+    }
+    window.location.reload()
+  }
+
   function handleSplitConfirmed(split: SavedSplit) {
     const updatedSplits = storageService.saveSplit(split)
     const updatedDebtors = storageService.addDebtorsFromSplit(split)
@@ -99,7 +115,15 @@ export function App() {
             <div className="brand-title-wrap">
               <div className="brand-name-row">
                 <span className="brand-name">VaquitaApp</span>
-                <span className="brand-version tabular">{APP_VERSION}</span>
+                <button
+                  type="button"
+                  className="brand-version tabular"
+                  onClick={handleForceCheckUpdate}
+                  title="Toca para buscar actualizaciones"
+                  aria-label={`Versión ${APP_VERSION}. Toca para actualizar`}
+                >
+                  {APP_VERSION}
+                </button>
               </div>
               <span className="brand-tagline">Cuentas claras conservan la... ¿?</span>
             </div>
